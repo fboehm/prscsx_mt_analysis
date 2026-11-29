@@ -85,3 +85,65 @@ request assumes the projection is about 5 h; raise it if `check_panel.py` says m
 - **Learned r:** is R identifiable from a whole chromosome? At rg 0, r should be
   about 0.
 - **Psi at cap:** how often the cap binds with real LD.
+
+## Result (2026-11-28)
+
+120/120 replicates, no failures; 14,425 chr22 SNPs. Full output in `summary.txt`.
+"rel" = accuracy as a share of the ceiling √h2_region; differences paired by seed.
+Read auto φ first. The cap is kept for both methods throughout.
+
+**1. mvcs still beats PRS-CSx at biobank N with real LD, by less than in stage 1.**
+mvcs − PRS-CSx at rg 0.8, auto φ:
+
+| arm (h2, causal) | EUR 300k | stage 1 | EAS 50k | stage 1 |
+|---|---|---|---|---|
+| 0.1, 1% | +0.117 | +0.174 | +0.104 | +0.150 |
+| 0.1, 10% | +0.068 | +0.045 | +0.040 | +0.005 |
+| 0.5, 1% | +0.018 | +0.035 | +0.038 | +0.051 |
+| 0.5, 10% | +0.062 | +0.141 | +0.066 | +0.120 |
+
+All are positive and many standard errors from zero. Stage 2's PRS-CSx is
+stronger to begin with: for example, EUR h2 0.1 / 1% scores 0.575 here against
+0.426 in stage 1. That leaves mvcs less to gain.
+
+**2. Small N is no longer neutral for EUR.** At EUR 20k, mvcs gains +0.085 (0.008)
+at h2 0.5 / 1% and +0.036 at h2 0.5 / 10%; the h2 0.1 arms are about 0. EAS 3k is
+about 0 everywhere (−0.000 to +0.012). Learned R improves too. At EUR 20k with
+h2 0.5, r is 0.38–0.44, against about 0 from stage 1's 10k-SNP region. A whole
+chromosome carries enough signal for R to start being identifiable.
+
+**3. Most of the gain is borrowing across traits.** In the rg 0 controls, mvcs −
+PRS-CSx is −0.007 to +0.012 at low noncentrality. Borrowing (the rg 0.8 gain minus
+the rg 0 gain) is +0.03 to +0.10 in 7 of 8 auto rows. The exception is EUR
+h2 0.5 / 1% (nc 15), where borrowing is −0.006: EUR already estimates those SNPs
+well alone.
+- **Caveat:** at rg 0, mvcs still gains +0.022 to +0.030 at EUR nc ≥ 1.5. Every arm
+  uses `frac_shared_causal = 1`, so the two traits have the *same* causal SNPs even
+  at rg 0. Shared ψ exploits that. This is borrowing of causal locations, not of
+  effect direction. Real uncorrelated traits rarely share all their causal SNPs, so
+  the rg 0 gain is optimistic for mvcs.
+- **Cost when there is nothing to share:** small but real at low nc. For example,
+  fixed EAS h2 0.1 / 10% is −0.016 (0.005).
+
+**4. Learned r: no overshoot with real LD, and r ≈ 0 at rg 0.**
+- At rg 0.8 (300k tier), r is 0.30–0.96 and mostly undershoots. EUR h2 0.5 / 10%
+  (nc 1.5) gives 0.959, near stage 1's overshoot. At nc 15 it gives 0.891, not
+  stage 1's 0.96–0.97. With a 500-person LD panel and real LD, the overshoot shrinks.
+- At rg 0, r ranges from −0.09 to +0.01 (auto). A few arms are slightly but
+  significantly negative, such as auto EUR h2 0.5 / 10% at −0.053 (0.015). That is a
+  small negative bias and doesn't matter for prediction.
+
+**5. Sigma and the cap.** Auto φ: σ is 0.98–1.00 in every arm, and ψ sits at the cap
+for only 0.1–1% of SNPs. Fixed φ = 10⁻²: σ falls to 0.72 for EAS 3k, and about 2.5%
+of SNPs sit at the cap. That fits the stage 1 note that fixed φ is mis-set at this
+scale.
+
+**Conclusions.**
+- mvcs's advantage at biobank N survives real chr22 LD and a sample LD panel. It
+  is mostly true borrowing across correlated traits.
+- With a whole chromosome, mvcs also helps EUR at 20k when per-SNP signal is
+  moderate. EAS at 3k gains nothing.
+- The rg 0 control overstates mvcs's no-correlation case, because causal sets were
+  fully shared. A `frac_shared_causal < 1` arm would show the gain on traits that
+  share only some causal SNPs.
+- Report learned R only at biobank N.
