@@ -1,0 +1,498 @@
+[
+ {
+  "name": "sc_h0.1_pi1_f1_rg0.4",
+  "group": "shared_causal",
+  "n_pop": 2,
+  "n_trait": 2,
+  "rg": 0.4,
+  "frac_shared_causal": 1.0,
+  "n_gwas": [
+   [
+    300000,
+    300000
+   ],
+   [
+    50000,
+    50000
+   ]
+  ],
+  "h2_genome": 0.1,
+  "genome_m": 1000000,
+  "causal_frac": 0.01,
+  "ld_panel": {
+   "chrom": 22,
+   "ridge": 0.05,
+   "ref_type": "1kg"
+  },
+  "cross_trait": "mvcs",
+  "ld_ref": "sample",
+  "gwas_mode": "sumstat",
+  "psi_cap": "clamp",
+  "prscsx_psi_cap": "clamp"
+ },
+ {
+  "name": "sc_h0.1_pi1_f0.5_rg0.8",
+  "group": "shared_causal",
+  "n_pop": 2,
+  "n_trait": 2,
+  "rg": 0.8,
+  "frac_shared_causal": 0.5,
+  "n_gwas": [
+   [
+    300000,
+    300000
+   ],
+   [
+    50000,
+    50000
+   ]
+  ],
+  "h2_genome": 0.1,
+  "genome_m": 1000000,
+  "causal_frac": 0.01,
+  "ld_panel": {
+   "chrom": 22,
+   "ridge": 0.05,
+   "ref_type": "1kg"
+  },
+  "cross_trait": "mvcs",
+  "ld_ref": "sample",
+  "gwas_mode": "sumstat",
+  "psi_cap": "clamp",
+  "prscsx_psi_cap": "clamp"
+ },
+ {
+  "name": "sc_h0.1_pi1_f0.5_rg0",
+  "group": "shared_causal",
+  "n_pop": 2,
+  "n_trait": 2,
+  "rg": 0.0,
+  "frac_shared_causal": 0.5,
+  "n_gwas": [
+   [
+    300000,
+    300000
+   ],
+   [
+    50000,
+    50000
+   ]
+  ],
+  "h2_genome": 0.1,
+  "genome_m": 1000000,
+  "causal_frac": 0.01,
+  "ld_panel": {
+   "chrom": 22,
+   "ridge": 0.05,
+   "ref_type": "1kg"
+  },
+  "cross_trait": "mvcs",
+  "ld_ref": "sample",
+  "gwas_mode": "sumstat",
+  "psi_cap": "clamp",
+  "prscsx_psi_cap": "clamp"
+ },
+ {
+  "name": "sc_h0.1_pi1_f0_rg0",
+  "group": "shared_causal",
+  "n_pop": 2,
+  "n_trait": 2,
+  "rg": 0.0,
+  "frac_shared_causal": 0.0,
+  "n_gwas": [
+   [
+    300000,
+    300000
+   ],
+   [
+    50000,
+    50000
+   ]
+  ],
+  "h2_genome": 0.1,
+  "genome_m": 1000000,
+  "causal_frac": 0.01,
+  "ld_panel": {
+   "chrom": 22,
+   "ridge": 0.05,
+   "ref_type": "1kg"
+  },
+  "cross_trait": "mvcs",
+  "ld_ref": "sample",
+  "gwas_mode": "sumstat",
+  "psi_cap": "clamp",
+  "prscsx_psi_cap": "clamp"
+ },
+ {
+  "name": "sc_h0.1_pi10_f1_rg0.4",
+  "group": "shared_causal",
+  "n_pop": 2,
+  "n_trait": 2,
+  "rg": 0.4,
+  "frac_shared_causal": 1.0,
+  "n_gwas": [
+   [
+    300000,
+    300000
+   ],
+   [
+    50000,
+    50000
+   ]
+  ],
+  "h2_genome": 0.1,
+  "genome_m": 1000000,
+  "causal_frac": 0.1,
+  "ld_panel": {
+   "chrom": 22,
+   "ridge": 0.05,
+   "ref_type": "1kg"
+  },
+  "cross_trait": "mvcs",
+  "ld_ref": "sample",
+  "gwas_mode": "sumstat",
+  "psi_cap": "clamp",
+  "prscsx_psi_cap": "clamp"
+ },
+ {
+  "name": "sc_h0.1_pi10_f0.5_rg0.8",
+  "group": "shared_causal",
+  "n_pop": 2,
+  "n_trait": 2,
+  "rg": 0.8,
+  "frac_shared_causal": 0.5,
+  "n_gwas": [
+   [
+    300000,
+    300000
+   ],
+   [
+    50000,
+    50000
+   ]
+  ],
+  "h2_genome": 0.1,
+  "genome_m": 1000000,
+  "causal_frac": 0.1,
+  "ld_panel": {
+   "chrom": 22,
+   "ridge": 0.05,
+   "ref_type": "1kg"
+  },
+  "cross_trait": "mvcs",
+  "ld_ref": "sample",
+  "gwas_mode": "sumstat",
+  "psi_cap": "clamp",
+  "prscsx_psi_cap": "clamp"
+ },
+ {
+  "name": "sc_h0.1_pi10_f0.5_rg0",
+  "group": "shared_causal",
+  "n_pop": 2,
+  "n_trait": 2,
+  "rg": 0.0,
+  "frac_shared_causal": 0.5,
+  "n_gwas": [
+   [
+    300000,
+    300000
+   ],
+   [
+    50000,
+    50000
+   ]
+  ],
+  "h2_genome": 0.1,
+  "genome_m": 1000000,
+  "causal_frac": 0.1,
+  "ld_panel": {
+   "chrom": 22,
+   "ridge": 0.05,
+   "ref_type": "1kg"
+  },
+  "cross_trait": "mvcs",
+  "ld_ref": "sample",
+  "gwas_mode": "sumstat",
+  "psi_cap": "clamp",
+  "prscsx_psi_cap": "clamp"
+ },
+ {
+  "name": "sc_h0.1_pi10_f0_rg0",
+  "group": "shared_causal",
+  "n_pop": 2,
+  "n_trait": 2,
+  "rg": 0.0,
+  "frac_shared_causal": 0.0,
+  "n_gwas": [
+   [
+    300000,
+    300000
+   ],
+   [
+    50000,
+    50000
+   ]
+  ],
+  "h2_genome": 0.1,
+  "genome_m": 1000000,
+  "causal_frac": 0.1,
+  "ld_panel": {
+   "chrom": 22,
+   "ridge": 0.05,
+   "ref_type": "1kg"
+  },
+  "cross_trait": "mvcs",
+  "ld_ref": "sample",
+  "gwas_mode": "sumstat",
+  "psi_cap": "clamp",
+  "prscsx_psi_cap": "clamp"
+ },
+ {
+  "name": "sc_h0.5_pi1_f1_rg0.4",
+  "group": "shared_causal",
+  "n_pop": 2,
+  "n_trait": 2,
+  "rg": 0.4,
+  "frac_shared_causal": 1.0,
+  "n_gwas": [
+   [
+    300000,
+    300000
+   ],
+   [
+    50000,
+    50000
+   ]
+  ],
+  "h2_genome": 0.5,
+  "genome_m": 1000000,
+  "causal_frac": 0.01,
+  "ld_panel": {
+   "chrom": 22,
+   "ridge": 0.05,
+   "ref_type": "1kg"
+  },
+  "cross_trait": "mvcs",
+  "ld_ref": "sample",
+  "gwas_mode": "sumstat",
+  "psi_cap": "clamp",
+  "prscsx_psi_cap": "clamp"
+ },
+ {
+  "name": "sc_h0.5_pi1_f0.5_rg0.8",
+  "group": "shared_causal",
+  "n_pop": 2,
+  "n_trait": 2,
+  "rg": 0.8,
+  "frac_shared_causal": 0.5,
+  "n_gwas": [
+   [
+    300000,
+    300000
+   ],
+   [
+    50000,
+    50000
+   ]
+  ],
+  "h2_genome": 0.5,
+  "genome_m": 1000000,
+  "causal_frac": 0.01,
+  "ld_panel": {
+   "chrom": 22,
+   "ridge": 0.05,
+   "ref_type": "1kg"
+  },
+  "cross_trait": "mvcs",
+  "ld_ref": "sample",
+  "gwas_mode": "sumstat",
+  "psi_cap": "clamp",
+  "prscsx_psi_cap": "clamp"
+ },
+ {
+  "name": "sc_h0.5_pi1_f0.5_rg0",
+  "group": "shared_causal",
+  "n_pop": 2,
+  "n_trait": 2,
+  "rg": 0.0,
+  "frac_shared_causal": 0.5,
+  "n_gwas": [
+   [
+    300000,
+    300000
+   ],
+   [
+    50000,
+    50000
+   ]
+  ],
+  "h2_genome": 0.5,
+  "genome_m": 1000000,
+  "causal_frac": 0.01,
+  "ld_panel": {
+   "chrom": 22,
+   "ridge": 0.05,
+   "ref_type": "1kg"
+  },
+  "cross_trait": "mvcs",
+  "ld_ref": "sample",
+  "gwas_mode": "sumstat",
+  "psi_cap": "clamp",
+  "prscsx_psi_cap": "clamp"
+ },
+ {
+  "name": "sc_h0.5_pi1_f0_rg0",
+  "group": "shared_causal",
+  "n_pop": 2,
+  "n_trait": 2,
+  "rg": 0.0,
+  "frac_shared_causal": 0.0,
+  "n_gwas": [
+   [
+    300000,
+    300000
+   ],
+   [
+    50000,
+    50000
+   ]
+  ],
+  "h2_genome": 0.5,
+  "genome_m": 1000000,
+  "causal_frac": 0.01,
+  "ld_panel": {
+   "chrom": 22,
+   "ridge": 0.05,
+   "ref_type": "1kg"
+  },
+  "cross_trait": "mvcs",
+  "ld_ref": "sample",
+  "gwas_mode": "sumstat",
+  "psi_cap": "clamp",
+  "prscsx_psi_cap": "clamp"
+ },
+ {
+  "name": "sc_h0.5_pi10_f1_rg0.4",
+  "group": "shared_causal",
+  "n_pop": 2,
+  "n_trait": 2,
+  "rg": 0.4,
+  "frac_shared_causal": 1.0,
+  "n_gwas": [
+   [
+    300000,
+    300000
+   ],
+   [
+    50000,
+    50000
+   ]
+  ],
+  "h2_genome": 0.5,
+  "genome_m": 1000000,
+  "causal_frac": 0.1,
+  "ld_panel": {
+   "chrom": 22,
+   "ridge": 0.05,
+   "ref_type": "1kg"
+  },
+  "cross_trait": "mvcs",
+  "ld_ref": "sample",
+  "gwas_mode": "sumstat",
+  "psi_cap": "clamp",
+  "prscsx_psi_cap": "clamp"
+ },
+ {
+  "name": "sc_h0.5_pi10_f0.5_rg0.8",
+  "group": "shared_causal",
+  "n_pop": 2,
+  "n_trait": 2,
+  "rg": 0.8,
+  "frac_shared_causal": 0.5,
+  "n_gwas": [
+   [
+    300000,
+    300000
+   ],
+   [
+    50000,
+    50000
+   ]
+  ],
+  "h2_genome": 0.5,
+  "genome_m": 1000000,
+  "causal_frac": 0.1,
+  "ld_panel": {
+   "chrom": 22,
+   "ridge": 0.05,
+   "ref_type": "1kg"
+  },
+  "cross_trait": "mvcs",
+  "ld_ref": "sample",
+  "gwas_mode": "sumstat",
+  "psi_cap": "clamp",
+  "prscsx_psi_cap": "clamp"
+ },
+ {
+  "name": "sc_h0.5_pi10_f0.5_rg0",
+  "group": "shared_causal",
+  "n_pop": 2,
+  "n_trait": 2,
+  "rg": 0.0,
+  "frac_shared_causal": 0.5,
+  "n_gwas": [
+   [
+    300000,
+    300000
+   ],
+   [
+    50000,
+    50000
+   ]
+  ],
+  "h2_genome": 0.5,
+  "genome_m": 1000000,
+  "causal_frac": 0.1,
+  "ld_panel": {
+   "chrom": 22,
+   "ridge": 0.05,
+   "ref_type": "1kg"
+  },
+  "cross_trait": "mvcs",
+  "ld_ref": "sample",
+  "gwas_mode": "sumstat",
+  "psi_cap": "clamp",
+  "prscsx_psi_cap": "clamp"
+ },
+ {
+  "name": "sc_h0.5_pi10_f0_rg0",
+  "group": "shared_causal",
+  "n_pop": 2,
+  "n_trait": 2,
+  "rg": 0.0,
+  "frac_shared_causal": 0.0,
+  "n_gwas": [
+   [
+    300000,
+    300000
+   ],
+   [
+    50000,
+    50000
+   ]
+  ],
+  "h2_genome": 0.5,
+  "genome_m": 1000000,
+  "causal_frac": 0.1,
+  "ld_panel": {
+   "chrom": 22,
+   "ridge": 0.05,
+   "ref_type": "1kg"
+  },
+  "cross_trait": "mvcs",
+  "ld_ref": "sample",
+  "gwas_mode": "sumstat",
+  "psi_cap": "clamp",
+  "prscsx_psi_cap": "clamp"
+ }
+]
