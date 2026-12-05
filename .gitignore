@@ -49,3 +49,7 @@ sim_sweep/chain_length/logs/
 
 
 download_*.log
+
+# Rendered slides (rebuild with: quarto render presentation-slides.qmd)
+presentation-slides.html
+presentation-slides_files/
