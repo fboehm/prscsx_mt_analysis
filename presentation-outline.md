@@ -163,7 +163,7 @@
 
 ### Slide 14. Take-home messages (0:30)
 1. A joint multi-trait, multi-ancestry model beats PRS-CSx and the MTAG → PRS-CSx → ridge pipeline in simulation. The gains are small but consistent at moderate N.
-2. The default coupling (`mult`) borrows *where* effects are, not their direction, so its gain falls as rg rises.
+2. The default coupling (`mult`) shares *where* effects are, not their direction, so it can't exploit genetic correlation. Its gain is flat in rg in EAS and declines modestly in EUR.
 3. The signed coupling (`mvcs`), after the sampler fixes, gains up to about +0.12 of the accuracy ceiling at biobank N with real LD, mostly through real cross-trait borrowing.
 4. Keep PRS-CS's ψ cap: it prevents over-fitting when p ≫ n.
 5. Next: the All of Us validation.

@@ -70,6 +70,20 @@ theme_talk <- function(base = 17) {
 }
 ```
 
+```{r provenance, include=FALSE}
+# Provenance (this chunk is not rendered; nothing here reaches the HTML).
+# Algorithm slides: PRScsx_mt/mcmc_gtb_mt.py ('mult' and 'mvcs' branches; mvcs fix = fork
+#   commit 3fb1b99); PRScsx/mcmc_gtb.py.
+# Tuned-a headline: PROJECT_NOTES_prscsx_mt.md "Sweep v4 RESULTS";
+#   sim_sweep/results_v4/deltas_pred_dedup.csv.
+# PRSxtra comparison and B2: sim_sweep/analysis_prsxtra_v2/report.md.
+# mvcs fix and B3: sim_sweep/mvcs_diagnosis/README.md, .../bisect/, .../conditionals/;
+#   sim_sweep/summary_h0.1/mvcs_vs_mult.txt.
+# Cap slide and B5: sim_sweep/mvcs_diagnosis/genome_scale/{README.md,summary.txt}.
+# Real-LD and borrowing slides: sim_sweep/mvcs_diagnosis/real_ld/summary.txt.
+# B8: analysis_plan_PRSxtra_MT.md.
+```
+
 # Motivation and method
 
 ## Polygenic scores may widen health disparities {.nostretch}
@@ -293,7 +307,7 @@ With $T = 1$, steps 5–6 drop out and the sampler reduces exactly to PRS-CSx.
 :::
 
 ::: {.notes}
-Steps 3 and 7 are unchanged from PRS-CSx. Step 4 pools evidence over traits as well as ancestries, so the GIG shape drops by T times n_j over 2. Steps 5 and 6 are entirely new. Source: PRScsx_mt/mcmc_gtb_mt.py, multi-trait 'mult' branch; PRScsx/mcmc_gtb.py.
+Steps 3 and 7 are unchanged from PRS-CSx. Step 4 pools evidence over traits as well as ancestries, so the GIG shape drops by T times n_j over 2. Steps 5 and 6 are entirely new.
 :::
 
 ## Algorithm: the `mvcs` variant
@@ -314,7 +328,7 @@ With $\mathbf R_k = \mathbf I$, step 4's last argument becomes $\sum_k\sum_t n_{
 :::
 
 ::: {.notes}
-Steps 0 and 2 are where the two sampler defects were (slide on the mvcs fix). Source: PRScsx_mt/mcmc_gtb_mt.py, 'mvcs' branch, fork commit 3fb1b99.
+Steps 0 and 2 are where the two sampler defects were (slide on the mvcs fix).
 :::
 
 ## Simulation design
@@ -376,8 +390,6 @@ ggplot(d, aes(est, arm)) +
 ::: {.takeaway}
 The gain is consistent but small. Comparing at untuned defaults would overstate it about 2×.
 :::
-
-<span class="src">Source: PROJECT_NOTES "Sweep v4 RESULTS"; results_v4/deltas_pred_dedup.csv</span>
 
 ::: {.notes}
 1:00.
@@ -473,8 +485,6 @@ ggplot(d, aes(f, delta, colour = pop)) +
 ```
 :::
 :::
-
-<span class="src">Source: sim_sweep/analysis_prsxtra_v2/report.md</span>
 
 ::: {.notes}
 1:00.
@@ -604,7 +614,7 @@ ggplot(d, aes(y = arm)) +
 <span class="legend-key">Real 1000 Genomes chr22 LD, 500-person sample reference, summary-statistic GWAS, cap kept, $r_g$ = 0.8, auto φ, 10 seeds per arm. At small N, EUR 20k gains +0.085 (h² 0.5, 1%); EAS 3k gains about 0.</span>
 
 ::: {.notes}
-1:30. Headline slide. Every 300k/50k gain is many standard errors from zero. There is little to borrow until each causal SNP carries some signal. Learned R is identifiable from a whole chromosome at biobank N, and about 0 at rg 0. Source: sim_sweep/mvcs_diagnosis/real_ld/summary.txt.
+1:30. Headline slide. Every 300k/50k gain is many standard errors from zero. There is little to borrow until each causal SNP carries some signal. Learned R is identifiable from a whole chromosome at biobank N, and about 0 at rg 0.
 :::
 
 ## Is it really borrowing?
@@ -673,7 +683,7 @@ ggplot(d, aes(arm, gain, fill = rg)) +
 ## Take-home messages
 
 1. A joint multi-trait, multi-ancestry model beats PRS-CSx and the MTAG → PRS-CSx → ridge pipeline in simulation. The gains are small but consistent at moderate N.
-2. The default coupling (`mult`) borrows *where* effects are, not their direction, so its gain falls as $r_g$ rises.
+2. The default coupling (`mult`) shares *where* effects are, not their direction, so it can't exploit genetic correlation. Its gain is flat in $r_g$ in EAS and declines modestly in EUR.
 3. The signed coupling (`mvcs`), after the sampler fixes, gains up to **~+0.12 of the accuracy ceiling** at biobank N with real LD, mostly through real cross-trait borrowing.
 4. Keep PRS-CS's ψ cap: it prevents over-fitting when p ≫ n.
 5. Next: the All of Us validation.
@@ -691,7 +701,7 @@ ggplot(d, aes(arm, gain, fill = rg)) +
 Frederick Boehm<br>
 South Dakota State University<br>
 frederick.boehm@sdstate.edu<br>
-[fboehm.us](https://fboehm.us/)
+[https://fboehm.us/](https://fboehm.us/)
 :::
 
 ::: {.column width="45%"}
@@ -705,7 +715,7 @@ frederick.boehm@sdstate.edu<br>
 
 ## B1. Statistical unit {visibility="uncounted"}
 
-- A row of `deltas_pred.csv` is one (scenario, pop, trait, φ, seed) pair. Rows from the same dataset are not independent.
+- Each paired difference is one (scenario, pop, trait, φ, seed) cell. Rows from the same dataset are not independent.
 - We quote the **seed** as the unit (30 clusters). The seed-clustered SE is 0.00009 against 0.00007 at row level, about 1.5× inflation.
 - A sign test over (scenario × pop) cell means asks whether MT wins in most regimes, rather than on average.
 
@@ -736,14 +746,14 @@ frederick.boehm@sdstate.edu<br>
 :::
 :::
 
-All cells have a 95% CI that excludes 0. Source: `analysis_prsxtra_v2/report.md`.
+All cells have a 95% CI that excludes 0.
 
 ## B3. The two `mvcs` defects {visibility="uncounted"}
 
 1. **R update:** it drew an inverse-Wishart *covariance* and rescaled it to a correlation. That is not the conditional of a correlation matrix, and it is wrong when the ψ cap pins the scale. **Fix:** an exact elementwise slice-Gibbs draw with a unit diagonal and an LKJ(1) prior, valid for any T.
 2. **σ update:** it omitted the cross-trait $1/\sqrt\sigma$ term, so σ diverges once $1 - r^2 < p/(n+p)$. **Fix:** an exact draw from the modified half-normal conditional.
 
-Neither fix works alone; both are needed (bisection, `mvcs_diagnosis/bisect/`). Fork commit `3fb1b99`.
+Neither fix works alone; both are needed (shown by bisection).
 
 ## B4. Where the r overshoot comes from {visibility="uncounted"}
 
@@ -760,7 +770,7 @@ Neither fix works alone; both are needed (bisection, `mvcs_diagnosis/bisect/`). 
 | h² 0.5, 1% causal | 1.0 | 0.15 | 15 | 2.5 |
 | h² 0.5, 10% causal | 0.1 | 0.015 | 1.5 | 0.25 |
 
-The cap's effect flips sign with this quantity. Source: `genome_scale/README.md`.
+The cap's effect flips sign with this quantity.
 
 ## B6. Synthetic vs real LD {visibility="uncounted"}
 
@@ -800,4 +810,4 @@ digraph aou {
 }
 ```
 
-Departures from He et al.: covariates enter the ridge unpenalized, the split is stratified within ancestry and case status, and the evaluation adjusts for PC1–10. Source: `analysis_plan_PRSxtra_MT.md`.
+Departures from He et al.: covariates enter the ridge unpenalized, the split is stratified within ancestry and case status, and the evaluation adjusts for PC1–10.
