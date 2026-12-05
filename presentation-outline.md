@@ -1,16 +1,36 @@
 # PRS-CSx-MT: multi-trait, multi-ancestry polygenic risk scores — 15-minute talk outline
 
-**Length:** 14 main slides, about 13.5 minutes, leaving about 1.5 minutes of slack, plus backup slides.
+**Length:** 16 main slides, about 15 minutes, plus backup slides. Slides 1a and 1b were added later, which uses up the slack.
 **Accuracy metric throughout:** corr(PRS, y) in held-out data. In the genome-scale results it is reported as a share of its ceiling √h2.
 **Source:** each slide names where its numbers come from, so figures can be rebuilt.
 
 ---
 
-## Part 1 — Motivation and method (about 4 min)
+## Part 1 — Motivation and method (about 6 min)
 
 ### Slide 1. Title (0:20)
 - PRS-CSx-MT: borrowing strength across traits *and* ancestries for polygenic prediction
 - Name, affiliation, date
+
+### Slide 1a. Polygenic scores may widen health disparities (1:00)
+- Headline quote: "Clinical use of current polygenic risk scores may exacerbate health disparities" (Martin et al., *Nat Genet* 51:584–591, 2019).
+- *Visual 1:* who is in GWAS, from the GWAS Diversity Monitor (Mills & Rahal 2020; gwasdiversitymonitor.com; discovery stage, data checked 2026-11-27):
+
+| ancestry | share of GWAS participants |
+|---|---|
+| European | 92.04% |
+| Asian | 4.15% |
+| African American or Afro-Caribbean | 1.85% |
+| Other / mixed | 0.91% |
+| Hispanic or Latin American | 0.86% |
+| African | 0.20% |
+
+- *Visual 2:* PRS accuracy relative to European ancestry is about 2× lower in East Asian and 4.5× lower in African ancestry (Martin et al. 2019).
+- Takeaway: Europeans are about 16% of the world's population but more than 90% of GWAS participants.
+
+### Slide 1b. Why accuracy drops, and what we can do (0:45)
+- Why scores transfer poorly: smaller GWAS, LD differences, allele-frequency differences.
+- Two remedies: collect more diverse data (essential, slow), and statistical methods that borrow strength across ancestries (PRS-CSx) and across related traits (this work).
 
 ### Slide 2. The problem (1:00)
 - PRS accuracy falls sharply outside European ancestry, because non-EUR GWAS are much smaller.
@@ -166,7 +186,7 @@
 ### Timing summary
 | part | slides | time |
 |---|---|---|
-| Motivation and method | 1–5 | 4:35 |
+| Motivation and method | 1–5 (incl. 1a, 1b) | 6:20 |
 | Results | 6–12 | 7:30 |
 | Wrap-up | 13–14 | 1:15 |
-| **Total** | 14 | **13:20** (about 1:40 for questions or overrun) |
+| **Total** | 16 | **15:05** (trim slide 2 or slide 12 if running long) |
