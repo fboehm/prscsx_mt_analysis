@@ -4,6 +4,7 @@ subtitle: "Borrowing strength across traits *and* ancestries for polygenic predi
 author: "Frederick Boehm"
 institute: "South Dakota State University"
 date: today
+date-format: full
 format:
   revealjs:
     theme: default
