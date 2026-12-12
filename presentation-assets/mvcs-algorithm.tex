@@ -1,0 +1,54 @@
+% One iteration of the mvcs Gibbs sampler, typeset for the talk slides.
+% Build: pdflatex mvcs-algorithm.tex && pdftocairo -svg mvcs-algorithm.pdf mvcs-algorithm.svg
+\documentclass[varwidth=19cm,border=3pt,11pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[default]{sourcesanspro}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{xcolor}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+
+\definecolor{new}{HTML}{C8102E}
+\newcommand{\new}[1]{\textcolor{new}{#1}}
+\DeclareMathOperator{\tr}{tr}
+\DeclareMathOperator{\diag}{diag}
+\DeclareMathOperator{\GIG}{GIG}
+\DeclareMathOperator{\GammaD}{Gamma}
+\SetKwInput{KwIn}{Input}
+\SetKwInput{KwState}{State}
+\newcommand{\cmtfont}[1]{\small\textcolor{black!55}{#1}}
+\SetCommentSty{cmtfont}
+\SetKwComment{tcp}{\quad$\triangleright$ }{}
+\SetAlgoLined
+\DontPrintSemicolon
+\SetNlSty{}{}{}
+
+\begin{document}
+\begin{algorithm}[H]
+\caption{One iteration of the \texttt{mvcs} Gibbs sampler. \new{Red}: differs from PRS-CSx.}
+\KwIn{GWAS effects $\hat{\bm\beta}_{kt}$ and sample sizes $n_{kt}$ for ancestry $k$ and trait $t$; LD reference blocks $\mathbf D_{k\ell}$; hyperparameters $a, b$}
+\KwState{$\bm\beta,\ \sigma,\ \psi,\ \delta,\ \phi,\ \mathbf R$, with $s_{kt}=\sqrt{\sigma_{kt}/n_{kt}}$ and standardized effects $\bm\alpha_{kt}=\bm\beta_{kt}/s_{kt}$}
+\BlankLine
+\ForEach{ancestry $k$}{
+  \new{$\mathbf S_k \leftarrow \sum_j \bm\alpha_{jk}\bm\alpha_{jk}^{\top}/\psi_j$} \tcp*{scatter over the $p_k$ SNPs}
+  \new{$\mathbf R_k \sim p(\mathbf R_k\mid\cdot) \propto \det(\mathbf R_k)^{-p_k/2}\exp\!\big(-\tfrac12\tr(\mathbf R_k^{-1}\mathbf S_k)\big)$} \tcp*{slice Gibbs, unit diagonal}
+}
+\ForEach{ancestry $k$}{
+  \ForEach{trait $t$}{
+    \new{$\mathbf m \leftarrow \hat{\bm\beta}_{kt} - s_{kt}\,\bm\psi^{-1}\odot\sum_{u\neq t}(\mathbf R_k^{-1})_{tu}\,\bm\alpha_{ku}$} \tcp*{shift from the other traits}
+    \ForEach{LD block $\ell$}{
+      $\mathbf M \leftarrow \mathbf D_{k\ell} + \diag\!\big(\new{(\mathbf R_k^{-1})_{tt}}/\psi_j\big)_{j\in \ell}$\;
+      $\bm\beta_{kt,\ell} \sim \mathcal N\!\big(\mathbf M^{-1}\mathbf m_\ell,\ \tfrac{\sigma_{kt}}{n_{kt}}\mathbf M^{-1}\big)$\;
+    }
+    \new{$\sigma_{kt} \sim p(\sigma\mid\cdot) \propto \sigma^{-\frac{n_{kt}+p_{kt}}{2}-1}\exp\!\big(-\tfrac{A}{\sigma}-\tfrac{B}{\sqrt{\sigma}}\big)$} \tcp*{slice; $B$: cross-trait term}
+    $s_{kt} \leftarrow \sqrt{\sigma_{kt}/n_{kt}}$\;
+  }
+}
+\ForEach{SNP $j$}{
+  $\delta_j \sim \GammaD(a+b,\ \psi_j+\phi)$\;
+  $\psi_j \sim \GIG\!\Big(a-\tfrac{\new{T}\,n_j}{2},\ 2\delta_j,\ \sum_k \new{\bm\alpha_{jk}^{\top}\mathbf R_k^{-1}\bm\alpha_{jk}}\Big)$, then $\psi_j \leftarrow \min(\psi_j, 1)$ \tcp*{$n_j$: ancestries with SNP $j$}
+}
+\If{$\phi$ is learned (auto)}{
+  $w \sim \GammaD(1,\ \phi+1)$,\quad $\phi \sim \GammaD\big(pb+\tfrac12,\ \sum_j \delta_j + w\big)$ \tcp*{$p$: number of SNPs}
+}
+\end{algorithm}
+\end{document}

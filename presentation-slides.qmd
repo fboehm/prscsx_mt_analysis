@@ -1,9 +1,9 @@
 ---
-title: "PRS-CSx-MT"
+title: "Multi-trait, Multi-ancestry Polygenic Score Construction"
 subtitle: "Borrowing strength across traits *and* ancestries for polygenic prediction"
 author: "Frederick Boehm"
 institute: "South Dakota State University"
-date: today
+date: December 27, 2026
 date-format: full
 format:
   revealjs:
@@ -13,7 +13,7 @@ format:
     width: 1280
     height: 760
     margin: 0.06
-    html-math-method: mathjax
+    html-math-method: katex
     footer: "Frederick Boehm &nbsp;·&nbsp; frederick.boehm@sdstate.edu &nbsp;·&nbsp; South Dakota State University"
     include-in-header:
       text: |
@@ -32,8 +32,36 @@ format:
           .caveat { font-size: 0.7em; color: #8a5a00; }
           .headline { font-family: Georgia, "Times New Roman", serif; font-size: 1.0em; font-style: italic;
                       border-left: 6px solid #c8102e; padding: 0.2em 0.8em; margin: 0.2em 0 0.1em 0; }
+          .reveal .katex { font-size: 1em; }  /* KaTeX defaults to 1.21em; match the text */
+          .reveal .katex-display > .katex { font-size: 1.25em; }  /* centred equations stay prominent */
+          .reveal .algo .katex-display > .katex { font-size: 1.1em; }
+          .reveal .algo .katex-display { margin: 0.4em 0; }
+          .gig-note { display: block; margin-top: -0.6em; }
           .cite { display: block; font-size: 0.6em; color: #666; margin-left: 1.4em; }
         </style>
+        <link rel="stylesheet" href="presentation-assets/katex/katex.min.css">
+    include-after-body:
+      text: |
+        <!-- Embedded KaTeX, so the math renders offline. Quarto's own katex loader
+             fetches from a CDN; it is blocked below so only this copy is used. -->
+        <script>window.__katexDefine = window.define; window.define = undefined;</script>
+        <script src="presentation-assets/katex/katex.min.js"></script>
+        <script>
+          window.define = window.__katexDefine; delete window.__katexDefine;
+          (function () {
+            var head = document.head, append = head.appendChild.bind(head);
+            head.appendChild = function (el) {
+              var u = (el && (el.src || el.href)) || "";
+              return /cdn\.jsdelivr\.net\/npm\/katex/.test(u) ? el : append(el);
+            };
+            document.querySelectorAll("span.math").forEach(function (el) {
+              katex.render(el.textContent, el, {
+                displayMode: el.classList.contains("display"),
+                throwOnError: false
+              });
+            });
+          })();
+        </script>
 execute:
   echo: false
   warning: false
@@ -73,32 +101,169 @@ theme_talk <- function(base = 17) {
 
 ```{r provenance, include=FALSE}
 # Provenance (this chunk is not rendered; nothing here reaches the HTML).
-# Algorithm slides: PRScsx_mt/mcmc_gtb_mt.py ('mult' and 'mvcs' branches; mvcs fix = fork
+# Algorithm slide: PRScsx_mt/mcmc_gtb_mt.py ('mvcs' branch; mvcs fix = fork
 #   commit 3fb1b99); PRScsx/mcmc_gtb.py.
-# Tuned-a headline: PROJECT_NOTES_prscsx_mt.md "Sweep v4 RESULTS";
-#   sim_sweep/results_v4/deltas_pred_dedup.csv.
-# PRSxtra comparison and B2: sim_sweep/analysis_prsxtra_v2/report.md.
-# mvcs fix and B3: sim_sweep/mvcs_diagnosis/README.md, .../bisect/, .../conditionals/;
-#   sim_sweep/summary_h0.1/mvcs_vs_mult.txt.
-# Cap slide and B5: sim_sweep/mvcs_diagnosis/genome_scale/{README.md,summary.txt}.
+# mvcs fix and S2: sim_sweep/mvcs_diagnosis/README.md, .../bisect/, .../conditionals/;
+# Cap slide and S4: sim_sweep/mvcs_diagnosis/genome_scale/{README.md,summary.txt}.
 # Real-LD and borrowing slides: sim_sweep/mvcs_diagnosis/real_ld/summary.txt.
-# B8: analysis_plan_PRSxtra_MT.md.
+# S6: analysis_plan_PRSxtra_MT.md.
 ```
 
 # Motivation and method
 
+## What is a SNP?
+
+![](presentation-assets/dna-snp-eccles.png){height="360px" fig-align="center" fig-alt="Two DNA double helices that are identical except at one base pair, circled and labelled SNP"}
+
+<span class="cite" style="text-align:center; margin-left:0">Two DNA molecules differing at one base pair. Illustration: David Eccles, Wikimedia Commons, CC BY 4.0.</span>
+
+- **SNP** = single-nucleotide polymorphism: one position in the genome where people carry different DNA letters (bases).
+- The two versions are the **alleles**, e.g. C or T.
+
+::: {.notes}
+0:45. Start from the molecule. DNA is a long string of four letters, and two people's genomes match at almost every position. A SNP, a single-nucleotide polymorphism, is one position where they don't: some people carry one letter, others another. Point to the circled base pair in the picture. The two versions are called alleles, here C or T. Common SNPs number in the millions, and they are what a GWAS measures.
+:::
+
+## Genotypes: counting alleles
+
+```{r snp-genotypes, fig.width=7.5, fig.height=4.2, out.height="400px"}
+# Schematic (not data): one SNP on a chromosome pair, three people, genotype = copies of T.
+people <- c("Person A", "Person B", "Person C")
+d <- data.frame(
+  who = factor(rep(people, each = 2), levels = rev(people)),
+  copy = rep(c(-0.17, 0.17), 3),
+  allele = c("C", "C", "C", "T", "T", "T")
+)
+lab <- data.frame(who = factor(people, levels = rev(people)),
+                  txt = c("0 copies of T", "1 copy of T", "2 copies of T"))
+ggplot(d) +
+  geom_segment(aes(x = 0, xend = 10, y = as.numeric(who) + copy, yend = as.numeric(who) + copy),
+               linewidth = 7, lineend = "round", colour = "#d9d9d9") +
+  geom_point(aes(x = 6, y = as.numeric(who) + copy, colour = allele), size = 7.5) +
+  geom_text(aes(x = 6, y = as.numeric(who) + copy, label = allele),
+            colour = "white", fontface = "bold", size = 4.6) +
+  geom_text(data = lab, aes(x = 11, y = as.numeric(who), label = txt),
+            hjust = 0, size = 5.2, colour = "#333333") +
+  scale_colour_manual(values = c(C = col_base, T = col_eur), guide = "none") +
+  scale_y_continuous(breaks = 1:3, labels = rev(people)) +
+  scale_x_continuous(limits = c(-0.5, 17)) +
+  labs(x = NULL, y = NULL, title = "One SNP, both chromosome copies") +
+  theme_talk(15) +
+  theme(panel.grid.major = element_blank(), axis.text.x = element_blank(),
+        axis.text.y = element_text(size = 14, colour = "#333333"))
+```
+
+- Everyone has **two copies** of each chromosome, so a person's **genotype** is 0, 1 or 2 copies of the counted allele.
+- Allele frequencies **differ across ancestries**.
+
+::: {.notes}
+0:45. We each inherit one copy of every chromosome from each parent, so at any SNP we carry two alleles. Walk down the figure: person A has no copies of T, person B has one, person C has two. That count, 0, 1 or 2, is the genotype. It is the only genetic number that enters the regressions and scores in this talk. Note in passing that how common T is varies across ancestries; we come back to that.
+:::
+
+## Genome-wide association studies (GWAS)
+
+- Genotype many people at ~1 million **SNPs**.
+- For each SNP $j$, regress the trait on the allele count, $\ y = \mu + \beta_j G_j + \varepsilon$: about a million regressions.
+
+```{r gwas-one-snp, fig.width=8, fig.height=4, out.height="390px"}
+# Illustrative only: simulated trait values at one SNP (not project data).
+set.seed(7)
+g <- sample(0:2, 300, replace = TRUE, prob = c(0.49, 0.42, 0.09))
+y <- 0.6 * g + rnorm(300)
+ggplot(data.frame(g, y), aes(g, y)) +
+  geom_jitter(width = 0.12, height = 0, alpha = 0.35, size = 1.4, colour = col_base) +
+  geom_smooth(method = "lm", se = FALSE, colour = col_eur, linewidth = 1.3) +
+  scale_x_continuous(breaks = 0:2) +
+  labs(x = "copies of the allele", y = "trait",
+       title = "One SNP, simulated: the slope is the effect estimate") +
+  theme_talk(15)
+```
+
+::: {.notes}
+1:00. A GWAS takes many people, often hundreds of thousands, measures their genotypes at about a million SNPs, and records a trait. Then it runs one simple regression per SNP: trait on allele count. Walk through the plot: each dot is a person, grouped by their genotype, and the fitted slope is the effect estimate for this SNP. The plot is simulated, for illustration. Repeat that a million times and you have a GWAS.
+:::
+
+## GWAS summary results
+
+Also called **summary statistics**: one row per SNP.
+
+::: {style="font-size: 1.45em"}
+| SNP | alleles | $\hat\beta$ | SE | $p$ | $N$ |
+|---|---|---|---|---|---|
+| SNP 1 | A / G | 0.021 | 0.004 | 2 × 10<sup>−7</sup> | 150,000 |
+| SNP 2 | C / T | −0.003 | 0.004 | 0.45 | 150,000 |
+| ⋮ | | | | | |
+| SNP 1,000,000 | G / T | 0.001 | 0.006 | 0.87 | 148,000 |
+:::
+
+<span class="src" style="text-align:center">Values are illustrative.</span>
+
+- No individual-level data, so results are **shared publicly** (e.g. the GWAS Catalog).
+- Each $\hat\beta_j$ is **marginal**: correlated neighbouring SNPs (linkage disequilibrium, **LD**) share credit for the same signal.
+- They are the input to PRS-CS, PRS-CSx and this work, alongside an **LD reference panel**.
+
+::: {.notes}
+1:00. What gets published is not the genotypes but this table: one row per SNP, with the effect estimate, its standard error, a p-value and the sample size. Because it holds no individual-level data, it can be shared publicly, and thousands of these tables are, for example through the GWAS Catalog. Flag that each effect is marginal: nearby SNPs are correlated, which geneticists call linkage disequilibrium or LD, so they echo the same signal. That is why every method in this talk also needs an LD reference panel.
+:::
+
+## Polygenic scores (PGS)
+
+::: {.columns}
+::: {.column width="50%"}
+A person's score is a weighted sum over SNPs:
+
+$$
+\text{PGS}_i = \sum_{j=1}^{p} w_j\, G_{ij}
+$$
+
+- $G_{ij} \in \{0, 1, 2\}$: person $i$'s copies of the allele at SNP $j$.
+- $w_j$: SNP $j$'s weight, from GWAS summary results.
+
+::: {.algo}
+**Toy example**, three SNPs:
+
+| | SNP 1 | SNP 2 | SNP 3 |
+|---|---|---|---|
+| weight $w_j$ | 0.20 | −0.10 | 0.05 |
+| genotype $G_{ij}$ | 2 | 1 | 0 |
+
+$\text{PGS}_i = 0.20\cdot 2 - 0.10\cdot 1 + 0.05\cdot 0 = 0.30$
+:::
+:::
+
+::: {.column width="50%"}
+- One number per person: a higher score means a higher predicted trait value or disease risk.
+- Also called a **polygenic risk score (PRS)**.
+
+**Choosing the weights is the hard part**
+
+- Raw GWAS $\hat\beta_j$ are noisy and double-count SNPs in LD.
+- Methods re-estimate all weights jointly, with shrinkage and an LD reference: **PRS-CS** (one ancestry), **PRS-CSx** (several ancestries), **this work** (several ancestries *and* traits).
+
+**Accuracy:** correlation between score and trait, corr(PGS, $y$), in people **not** in the GWAS.
+:::
+:::
+
+::: {.notes}
+1:30. A polygenic score is simple arithmetic: for each SNP, multiply a person's allele count by a weight, and add up over SNPs. Walk through the toy example: 0.20 times 2, minus 0.10 times 1, plus nothing, gives 0.30. The score is one number per person, and higher means higher predicted trait or risk; you will also hear it called a polygenic risk score. All the statistics is in the weights. Plugging in the raw GWAS effects double-counts correlated SNPs and keeps all the noise, so methods re-estimate the weights jointly with shrinkage. Define accuracy now: the correlation between score and trait in people who were not in the GWAS. That held-out correlation is the yardstick on every results slide.
+:::
+
 ## Polygenic scores may widen health disparities {.nostretch}
 
-::: {.headline}
-"Clinical use of current polygenic risk scores may exacerbate health disparities"
-:::
-<span class="cite">Martin, Kanai, Kamatani, Okada, Neale & Daly. *Nature Genetics* 51:584–591 (2019)</span>
+![](presentation-assets/martin2019-title.png){width="44%" fig-align="center" fig-alt="Title block of Martin et al. 2019, Nature Genetics: Clinical use of current polygenic risk scores may exacerbate health disparities"}
 
-```{r martin, fig.width=12, fig.height=3.5, out.width="88%"}
+::: {.columns}
+::: {.column width="45%"}
+![](presentation-assets/41588_2019_379_Fig3_HTML.png){height="270px" fig-alt="Martin et al. 2019 Fig. 3: PRS prediction accuracy relative to Europeans, by population"}
+
+<span class="cite">Martin et al., *Nat Genet* 51:584–591 (2019), Fig. 3</span>
+:::
+
+::: {.column width="55%"}
+```{r martin, fig.width=7, fig.height=3.9, out.height="270px"}
 # Representation: GWAS Diversity Monitor (Mills & Rahal 2020, Nat Genet 52:242-243),
 # https://gwasdiversitymonitor.com/, "Total GWAS participants diversity", discovery stage,
-# "Last check for data: 2026-11-27". Accuracy gap: Martin et al. 2019 (Nat Genet 51:584-591),
-# ~2x lower in East Asian and ~4.5x lower in African ancestry than in European ancestry.
+# "Last check for data: 2026-11-27".
 cats <- c("European", "Asian", "African American or\nAfro-Caribbean", "Other / mixed",
           "Hispanic or\nLatin American", "African")
 d1 <- data.frame(
@@ -106,7 +271,7 @@ d1 <- data.frame(
   pct = c(92.04, 4.15, 1.85, 0.91, 0.86, 0.20),
   eur = c(TRUE, rep(FALSE, 5))
 )
-p1 <- ggplot(d1, aes(pct, anc, fill = eur)) +
+ggplot(d1, aes(pct, anc, fill = eur)) +
   geom_col(width = 0.65) +
   geom_text(aes(label = paste0(format(pct, nsmall = 2), "%")), hjust = -0.1, size = 5.2, colour = "#333333") +
   scale_fill_manual(values = c(`TRUE` = col_eur, `FALSE` = col_base), guide = "none") +
@@ -117,31 +282,12 @@ p1 <- ggplot(d1, aes(pct, anc, fill = eur)) +
        subtitle = "GWAS Diversity Monitor, discovery stage, data as of Nov 2026") +
   theme_talk(15) + theme(panel.grid.major.y = element_blank(),
                          plot.subtitle = element_text(colour = "#666666", size = 12))
-
-d2 <- data.frame(
-  anc = factor(c("European", "East Asian", "African"),
-               levels = rev(c("European", "East Asian", "African"))),
-  rel = c(1, 1 / 2, 1 / 4.5),
-  lab = c("1 (reference)", "~2× lower", "~4.5× lower")
-)
-p2 <- ggplot(d2, aes(rel, anc)) +
-  geom_col(width = 0.6, fill = col_eur) +
-  geom_text(aes(label = lab), hjust = -0.1, size = 5.5, colour = "#333333") +
-  scale_x_continuous(limits = c(0, 1.45), breaks = c(0, 0.5, 1), expand = c(0, 0)) +
-  labs(x = "PRS accuracy relative to European ancestry", y = NULL,
-       title = "How well do the scores work?",
-       subtitle = "Martin et al. 2019, UK Biobank-trained scores") +
-  theme_talk(15) + theme(panel.grid.major.y = element_blank(),
-                         plot.subtitle = element_text(colour = "#666666", size = 12))
-p1 + p2 + plot_layout(widths = c(1.1, 1))
 ```
-
-::: {.takeaway}
-Europeans are about 16% of the world's population (Martin et al. 2019) but more than 90% of GWAS participants. If scores enter the clinic as they are, their benefits go mostly to people of European ancestry.
+:::
 :::
 
 ::: {.notes}
-1:00. Headline from Martin et al. 2019. Accuracy falls with genetic distance from the discovery population: about 2-fold lower in East Asian and 4.5-fold lower in African ancestry. Representation is from the GWAS Diversity Monitor (Mills & Rahal 2020), checked Nov 2026: 92% European, and Martin had 79% in 2019, so the gap has not closed. African-ancestry groups combined are about 2%.
+1:00. Takeaway: Europeans are about 16% of the world's population but more than 90% of GWAS participants, and scores lose accuracy the further a population is from Europe. Headline from Martin et al. 2019. Accuracy falls with genetic distance from the discovery population: about 2-fold lower in East Asian and 4.5-fold lower in African ancestry. Representation is from the GWAS Diversity Monitor (Mills & Rahal 2020), checked Nov 2026: 92% European, and Martin had 79% in 2019, so the gap has not closed. African-ancestry groups combined are about 2%.
 :::
 
 ## Why accuracy drops, and what we can do
@@ -166,7 +312,7 @@ Europeans are about 16% of the world's population (Martin et al. 2019) but more 
 :::
 
 ::: {.notes}
-0:45. Data collection is the real fix. Methods can help in the meantime. This talk is about the second remedy.
+1:00. Three reasons scores transfer poorly. First, GWAS outside Europe are smaller, so effect estimates are noisier. Second, LD differs across ancestries, so a SNP that tags a causal variant well in Europeans may tag it poorly elsewhere. Third, allele frequencies differ, and some variants are rare or absent in other groups. Two remedies. Collecting more diverse data is the real fix, but it is slow and costly. Meanwhile, methods can make the most of the data we have by borrowing strength, across ancestries and across related traits. This talk is about that second remedy.
 :::
 
 ## The problem
@@ -180,7 +326,7 @@ Europeans are about 16% of the world's population (Martin et al. 2019) but more 
 - Current practice chains them: **MTAG** within each ancestry → **PRS-CSx** → **ridge** stacking. This is "PRSxtra" (He et al. 2026, *Nat Genet*).
 
 ::: {.takeaway}
-Does **one joint model** beat the chained pipeline?
+Can **one joint model**, borrowing across ancestries *and* traits, beat PRS-CSx? (The head-to-head with PRSxtra is under way in All of Us.)
 :::
 :::
 
@@ -203,7 +349,7 @@ ggplot(d, aes(cases, anc)) +
 :::
 
 ::: {.notes}
-1:00. Non-EUR GWAS are small. Two sources to borrow from. PRSxtra chains them; we ask whether one joint model is better.
+1:00. Non-EUR GWAS are small: in lung cancer, the AMR GWAS has about one-twentieth the cases of the European one. There are two places to borrow from: the same trait in other ancestries, which PRS-CSx does, and related traits in the same ancestry. The current best practice, PRSxtra, chains them: MTAG within ancestry, then PRS-CSx, then ridge stacking. We ask whether one model can do both kinds of borrowing at once.
 :::
 
 ## Background: PRS-CSx
@@ -220,54 +366,29 @@ $$
 - $\phi$ is the global scale (learned, "auto", or fixed); $\psi_j \le 1$ is a cap inherited from PRS-CS.
 
 ::: {.notes}
-0:45. One local scale per SNP, shared across ancestries. That is the cross-ancestry channel.
+1:15. PRS-CSx is our starting point. It works from GWAS summary results plus an LD reference panel for each ancestry. Each SNP gets a separate effect in each ancestry, but they share one local scale, psi_j. Psi_j decides how much a SNP's effect is allowed to be non-zero. Because it is shared, a SNP with clear evidence in the large European GWAS keeps a large scale, and its East Asian effect is shrunk less. That is the cross-ancestry channel. Phi is the global scale, and the cap psi_j at most 1 comes from PRS-CS; it matters later.
 :::
 
 ## PRS-CSx-MT: the model
 
 ::: {.columns}
-::: {.column width="50%"}
-**`mult` (default): sign-agnostic**
-
-$$
-\beta_{jkt} \sim \mathcal N\!\left(0,\ \tfrac{\sigma_{kt}}{n_{kt}}\,\psi_j\,{\color{red}\psi_{jt}}\right)
-$$
-
-${\color{red}\psi_{jt}} \sim \text{Gamma}(\alpha,\lambda_t)$ on $(0,1]$, with $\lambda_t$ learned
-
-Shares **which** SNPs are causal, not the direction of their effects.
-
-```{dot}
-//| fig-width: 5
-//| fig-height: 1.9
-digraph mult {
-  rankdir=LR; bgcolor="transparent";
-  node [shape=circle, fontname="Helvetica", fontsize=13, width=0.55, fixedsize=true];
-  phi [label="φ"]; delta [label="δⱼ"]; psi [label="ψⱼ"];
-  lam [label="λₜ", color="#c8102e", fontcolor="#c8102e"];
-  psit [label="ψⱼₜ", color="#c8102e", fontcolor="#c8102e"];
-  beta [label="βⱼₖₜ"];
-  bhat [label="β̂ₖₜ", style=filled, fillcolor="#dddddd"];
-  phi -> delta -> psi -> beta; lam -> psit -> beta; beta -> bhat;
-}
-```
-:::
-
-::: {.column width="50%"}
-**`mvcs`: signed coupling**
+::: {.column width="55%"}
+Standardize each effect by its GWAS noise, then stack the $T$ traits for SNP $j$ in ancestry $k$:
 
 $$
 \boldsymbol\alpha_{jk} = \Big(\tfrac{\beta_{jkt}}{\sqrt{\sigma_{kt}/n_{kt}}}\Big)_{t=1}^{T}
-\sim \mathcal N\!\left(\mathbf 0,\ \psi_j\,{\color{red}\mathbf R_k}\right)
+\sim \mathcal N\!\left(\mathbf 0,\ \psi_j\,{\color{#c8102e}\mathbf R_k}\right)
 $$
 
-${\color{red}\mathbf R_k}$: a per-ancestry $T\times T$ correlation matrix, LKJ(1) prior
+- $\psi_j$: the **shared local scale** from PRS-CSx, shared across ancestries *and* traits.
+- ${\color{#c8102e}\mathbf R_k}$: a per-ancestry $T\times T$ **trait correlation matrix**, learned, with an LKJ(1) prior.
+- $\mathbf R_k$ couples effect **direction**: with genetic correlation $r_g > 0$, a strong effect for one trait pulls the related trait's effect the same way.
+:::
 
-Shares effect **direction**, so it should gain as $r_g$ rises.
-
+::: {.column width="45%"}
 ```{dot}
 //| fig-width: 5
-//| fig-height: 1.9
+//| fig-height: 2.2
 digraph mvcs {
   rankdir=LR; bgcolor="transparent";
   node [shape=circle, fontname="Helvetica", fontsize=13, width=0.55, fixedsize=true];
@@ -278,58 +399,25 @@ digraph mvcs {
   phi -> delta -> psi -> alpha; R -> alpha; alpha -> bhat;
 }
 ```
+
+With $\mathbf R_k = \mathbf I$ the traits are independent, and the model is PRS-CSx with each trait's evidence pooled into $\psi_j$.
 :::
 :::
 
-<span class="legend-key">T traits × K ancestries, fit jointly on **raw** GWAS (no MTAG step, so nothing is counted twice). <span class="new">Red</span> = not in PRS-CSx.</span>
+<span class="legend-key">T traits × K ancestries, fit jointly on **raw** GWAS (no MTAG step, so nothing is counted twice). <span class="new">Red</span> = not in PRS-CSx. We call this coupling `mvcs`.</span>
 
 ::: {.notes}
-1:30. mult multiplies a trait-specific variance modulator into the shared scale. It is sign-blind. mvcs puts a signed correlation matrix across traits within each ancestry.
+2:00. Now add traits. First standardize each effect by its GWAS noise, so traits with different sample sizes are comparable, and stack the T traits for SNP j in ancestry k into one vector. That vector is normal with covariance psi_j times R_k. Two kinds of borrowing in one model. Psi_j is shared across ancestries, as in PRS-CSx, and now also across traits, so a SNP that matters for one trait gets room for the others. R_k is a learned trait correlation matrix for each ancestry, and it carries the sign: if two traits are positively correlated genetically, the model expects their effects at a SNP to point the same way. Point to the diagram: the red node is the only new piece. With R_k equal to the identity, the model is PRS-CSx with each trait's evidence pooled into psi_j. We call this coupling mvcs.
 :::
 
-## Algorithm: PRS-CSx-MT sampler (`mult`)
+## Algorithm: the `mvcs` sampler
 
-::: {.algo}
-Repeat for each iteration. Here $n_j$ is the number of ancestries that contain SNP $j$, and $\mathbf D_{kb}$ is the LD block $b$ of ancestry $k$. <span class="new">Red</span> marks a step that differs from the PRS-CSx sampler.
+![](presentation-assets/mvcs-algorithm.svg){height="575px" fig-align="center" fig-alt="Algorithm 1: one iteration of the mvcs Gibbs sampler, with the steps that differ from PRS-CSx in red"}
 
-1. **Effects**, block by block, for each ancestry $k$ <span class="new">and each trait $t$</span>:
-   $\ \boldsymbol\beta_{kt,b} \sim \mathcal N\!\big(\mathbf M^{-1}\hat{\boldsymbol\beta}_{kt,b},\ \tfrac{\sigma_{kt}}{n_{kt}}\mathbf M^{-1}\big)$, where
-   $\mathbf M = \mathbf D_{kb} + \operatorname{diag}\!\big(1/{\color{red}(\psi_j\psi_{jt})}\big)$.<br>
-   <span class="new">Optional sample-overlap correction: $\hat{\boldsymbol\beta}_{kt} \leftarrow \hat{\boldsymbol\beta}_{kt} - \sum_{t'<t}\rho_{e,k}^{tt'}\boldsymbol\beta_{kt'}$, with $\sigma_{kt}$ scaled by $1-\sum_{t'<t}(\rho_{e,k}^{tt'})^2$.</span>
-2. **Residual variance** <span class="new">for each $(k,t)$</span>: $\ \sigma_{kt} \sim \text{IG}\big(\tfrac{n_{kt}+p_{kt}}{2},\ \text{err}_{kt}\big)$.
-3. **Local rate:** $\ \delta_j \sim \text{Gamma}(a+b,\ \psi_j+\phi)$.
-4. **Shared local scale**, pooled over ancestries <span class="new">and traits</span>:
-   $\ \psi_j \sim \text{GIG}\Big(a - \tfrac{{\color{red}T}\,n_j}{2},\ 2\delta_j,\ \sum_k {\color{red}\textstyle\sum_t}\, \tfrac{n_{kt}\beta_{jkt}^2}{\sigma_{kt}\,{\color{red}\psi_{jt}}}\Big)$, then clamp at $\psi_j \le 1$.
-5. <span class="new">**Trait modulator**, pooled over ancestries: $\ \psi_{jt} \sim \text{GIG}\Big(\alpha - \tfrac{n_j}{2},\ 2\lambda_t,\ \sum_k \tfrac{n_{kt}\beta_{jkt}^2}{\sigma_{kt}\,\psi_j}\Big)$, an exact draw truncated to $(0,1]$.</span>
-6. <span class="new">**Trait rate:** $\ \lambda_t$ by slice sampling. Its conditional depends on $\sum_j \psi_{jt}$, with a Gamma$(c,d)$ hyperprior.</span>
-7. **Global scale** (if auto): $\ w \sim \text{Gamma}(1,\ \phi+1)$, then $\phi \sim \text{Gamma}\big(pb+\tfrac12,\ \sum_j\delta_j + w\big)$.
-
-With $T = 1$, steps 5–6 drop out and the sampler reduces exactly to PRS-CSx.
-:::
+<span class="legend-key gig-note" style="text-align:center">Gamma$(\text{shape}, \text{rate})$. GIG$(q, c, d)$: generalized inverse Gaussian, density $\propto x^{q-1}\exp\!\big(-\tfrac12(cx + d/x)\big)$ on $x > 0$.</span>
 
 ::: {.notes}
-Steps 3 and 7 are unchanged from PRS-CSx. Step 4 pools evidence over traits as well as ancestries, so the GIG shape drops by T times n_j over 2. Steps 5 and 6 are entirely new.
-:::
-
-## Algorithm: the `mvcs` variant
-
-::: {.algo}
-Standardized effects $\alpha_{jkt} = \beta_{jkt}/s_{kt}$ with $s_{kt} = \sqrt{\sigma_{kt}/n_{kt}}$. <span class="new">Red</span> marks a step that differs from the PRS-CSx sampler.
-
-0. <span class="new">**Trait correlation**, for each ancestry $k$: draw $\mathbf R_k$ from its exact conditional, with an LKJ(1) prior and scatter $\mathbf S_k = \sum_j \boldsymbol\alpha_{jk}\boldsymbol\alpha_{jk}^\top/\psi_j$. Use elementwise slice Gibbs with the unit diagonal held fixed.</span>
-1. **Effects**, for each ancestry $k$ <span class="new">and trait $t$, conditional on the other traits</span>:
-   $\ \mathbf M = \mathbf D_{kb} + \operatorname{diag}\!\big({\color{red}(\mathbf R_k^{-1})_{tt}}/\psi_j\big)$.
-   <span class="new">The mean is shifted: $\hat{\boldsymbol\beta}_{kt} - \tfrac{s_{kt}}{\psi_j}\sum_{u\ne t}(\mathbf R_k^{-1})_{tu}\,\boldsymbol\alpha_{ku}$.</span>
-2. <span class="new">**Residual variance**, an exact non-conjugate conditional: $\ p(\sigma_{kt}\mid\cdot) \propto \sigma^{-\frac{n+p}{2}-1}\exp\!\big(-\tfrac{A}{\sigma} - \tfrac{B}{\sqrt\sigma}\big)$, drawn by slice sampling. $B$ is the cross-trait term.</span>
-3. **Local rate:** $\ \delta_j \sim \text{Gamma}(a+b,\ \psi_j+\phi)$.
-4. **Shared local scale:** $\ \psi_j \sim \text{GIG}\Big(a - \tfrac{{\color{red}T}\,n_j}{2},\ 2\delta_j,\ \sum_k {\color{red}\boldsymbol\alpha_{jk}^\top \mathbf R_k^{-1}\boldsymbol\alpha_{jk}}\Big)$, then clamp at $\psi_j\le 1$.
-5. **Global scale** (if auto): as in PRS-CSx.
-
-With $\mathbf R_k = \mathbf I$, step 4's last argument becomes $\sum_k\sum_t n_{kt}\beta_{jkt}^2/\sigma_{kt}$: PRS-CSx pooled over traits.
-:::
-
-::: {.notes}
-Steps 0 and 2 are where the two sampler defects were (slide on the mvcs fix).
+1:00. This is a Gibbs sampler; red marks what is new relative to PRS-CSx. Don't read every line. Lines 1 to 3 draw each ancestry's trait correlation from its exact conditional, through the scatter. Lines 6 to 9 draw effects trait by trait: line 6 shifts the GWAS effects by what the other traits imply through R_k. Line 10 is the residual variance, which picks up a cross-trait term. Line 14 is the shared local scale, now pooling over traits. Lines 3 and 10 are where the two sampler defects were, which is the subject of the fix slide.
 :::
 
 ## Simulation design
@@ -342,13 +430,17 @@ Steps 0 and 2 are where the two sampler defects were (slide on the mvcs fix).
 - the reference is a mismatched **500-person sample LD**;
 - **out-of-sample** prediction in held-out test cohorts.
 
-**Main sweep:** $r_g$ × share of shared causal SNPs ($f$), plus $h^2$, $N$ and the number of populations; EUR + EAS; 30 seeds per cell; 1,470 replicates.
+**Scenarios** (EUR + EAS)
+
+- $h^2$ 0.1 or 0.5; 1% or 10% of SNPs causal;
+- GWAS N: EUR 20k / EAS 3k, and biobank EUR 300k / EAS 50k;
+- $r_g$ = 0.8, with $r_g$ = 0 controls.
 :::
 
 ::: {.column width="45%"}
 **Fair comparison**
 
-- the sparsity prior `a` is tuned on held-out data **for both methods** (the default `a` = 1 was never selected);
+- both methods see the same GWAS, LD reference and test cohorts;
 - the unit is the **seed**: paired differences, seed-clustered 95% CI.
 
 **Genome scale**
@@ -359,141 +451,14 @@ Steps 0 and 2 are where the two sampler defects were (slide on the mvcs fix).
 :::
 
 ::: {.notes}
-1:00. Emphasize the mismatched reference, the held-out prediction metric, and that both methods get their sparsity prior tuned.
+1:00. Emphasize the mismatched reference and the held-out prediction metric. Each population has its own LD, and the method only sees a 500-person reference sample, as in practice. Accuracy is always measured in held-out test cohorts. Every comparison is paired: mvcs and PRS-CSx on the same simulated data. Walk through the scenarios briefly, then the two genome-scale settings.
 :::
 
 # Results
 
-## MT beats PRS-CSx, but tuning halves the gain
+## Making `mvcs` work: two sampler fixes
 
-Held-out corr(PRS, *y*), MT − PRS-CSx, seed-clustered (n = 30):
-
-| arm | MT − PRS-CSx | 95% CI | cells won |
-|---|---|---|---|
-| auto φ, **tuned `a`** | **+0.0033** | [+0.0031, +0.0035] | 77 / 90 |
-| fixed φ, `a` = 1 (library defaults) | +0.0055 | [+0.0053, +0.0058] | 93 / 98 |
-
-```{r tuned, fig.width=10, fig.height=2.6}
-d <- data.frame(
-  arm = factor(c("auto φ, tuned a", "fixed φ, a = 1 (defaults)"),
-               levels = rev(c("auto φ, tuned a", "fixed φ, a = 1 (defaults)"))),
-  est = c(0.00331, 0.00554), lo = c(0.00312, 0.00532), hi = c(0.00349, 0.00576)
-)
-ggplot(d, aes(est, arm)) +
-  geom_vline(xintercept = 0, colour = "#999999") +
-  geom_errorbarh(aes(xmin = lo, xmax = hi), height = 0.2, colour = col_eur, linewidth = 1) +
-  geom_point(size = 4, colour = col_eur) +
-  scale_x_continuous(limits = c(0, 0.0065)) +
-  labs(x = "MT − PRS-CSx in held-out corr(PRS, y)", y = NULL) +
-  theme_talk(16)
-```
-
-::: {.takeaway}
-The gain is consistent but small. Comparing at untuned defaults would overstate it about 2×.
-:::
-
-::: {.notes}
-1:00.
-:::
-
-## The gain follows shared causal SNPs; `mult` is sign-blind
-
-```{r frac, fig.width=12, fig.height=4.4}
-# Sweep v4, tuned a, auto phi: mean delta over rg at each sharing level
-d1 <- data.frame(
-  f = rep(c(0, 0.25, 0.5, 0.75, 1), 2),
-  delta = c(-0.0074, -0.0022, 0.0004, 0.0048, 0.0089,
-            -0.0024, -0.0005, 0.0008, 0.0019, 0.0033),
-  pop = rep(c("EAS", "EUR"), each = 5)
-)
-p1 <- ggplot(d1, aes(f, delta, colour = pop)) +
-  geom_hline(yintercept = 0, colour = "#999999") +
-  geom_line(linewidth = 1) + geom_point(size = 3.5) +
-  geom_text(data = subset(d1, f == 1), aes(label = pop), hjust = -0.4, size = 5.5, show.legend = FALSE) +
-  scale_colour_manual(values = c(EUR = col_eur, EAS = col_eas)) +
-  scale_x_continuous(breaks = c(0, 0.25, 0.5, 0.75, 1), expand = expansion(mult = c(0.05, 0.12))) +
-  coord_cartesian(clip = "off") +
-  labs(x = "share of causal SNPs shared across traits (f)", y = "MT − PRS-CSx",
-       title = "Dose-response over shared causal SNPs") +
-  theme_talk() + theme(legend.position = "none", plot.margin = margin(5, 40, 5, 5))
-
-# Per-seed OLS slope of delta on rg, EUR (summarize_headline.py)
-d2 <- data.frame(
-  f = rep(c(0.25, 0.5, 0.75, 1), 2),
-  slope = c(-0.00031, -0.00085, -0.00136, -0.00210,
-            -0.00008, -0.00087, -0.00100, -0.00174),
-  arm = rep(c("auto φ", "fixed φ"), each = 4)
-)
-p2 <- ggplot(d2, aes(f, slope, colour = arm)) +
-  geom_hline(yintercept = 0, colour = "#999999") +
-  geom_line(linewidth = 1) + geom_point(size = 3.5) +
-  scale_colour_manual(values = c("auto φ" = col_eur, "fixed φ" = "#00b894")) +
-  scale_x_continuous(breaks = c(0.25, 0.5, 0.75, 1)) +
-  labs(x = "f", y = "slope of MT − PRS-CSx per unit rg",
-       title = "EUR: rising rg erodes the gain") +
-  theme_talk()
-p1 + p2 + plot_layout(widths = c(1.15, 1))
-```
-
-- MT loses only in low-sharing cells ($f \le 0.5$). In EUR at $f = 1$, rising $r_g$ erases **44%** of the gain.
-- EAS is flat in $r_g$ (+0.008 to +0.009), because its gain comes through the cross-ancestry channel.
-
-::: {.takeaway}
-To profit from genetic correlation, we need a **signed** coupling: `mvcs`.
-:::
-
-::: {.notes}
-1:15. Maximal gain at shared causal SNPs with uncorrelated effects is the signature of a sign-blind prior.
-:::
-
-## Head to head with PRSxtra
-
-Same candidate scores, tuning participants and CV folds. PRS-CSx-MT gets raw GWAS; PRSxtra gets MTAG output.
-
-::: {.columns}
-::: {.column width="50%"}
-| contrast | EUR | EAS | seeds won |
-|---|---|---|---|
-| **MT + ridge − PRSxtra** | **+0.0035** | **+0.0069** | 100% |
-| MT (untuned) − PRSxtra | −0.0010 | −0.0168 | 20% / 0% |
-| MTAG's contribution to PRSxtra | +0.0000 | +0.0013 | — |
-
-- The win needs stacking. A single untuned score is not a matched comparison, so it is shown as an ablation.
-- MTAG adds almost nothing on top of PRS-CSx here.
-
-<span class="caveat">Caveat: `a` = 1, `mult` coupling, 750 replicates.</span>
-:::
-
-::: {.column width="50%"}
-```{r prsxtra, fig.width=6.2, fig.height=4.8}
-# analysis_prsxtra_v2/report.md, "Contrasts by frac (pooled over rg)"
-d <- data.frame(
-  f = rep(c(0, 0.25, 0.5, 0.75, 1), 2),
-  delta = c(0.0022, 0.0026, 0.0037, 0.0041, 0.0049,
-            0.0038, 0.0054, 0.0070, 0.0084, 0.0097),
-  pop = rep(c("EUR", "EAS"), each = 5)
-)
-ggplot(d, aes(f, delta, colour = pop)) +
-  geom_hline(yintercept = 0, colour = "#999999") +
-  geom_line(linewidth = 1) + geom_point(size = 3.5) +
-  geom_text(data = subset(d, f == 1), aes(label = pop), hjust = -0.4, size = 5.5, show.legend = FALSE) +
-  scale_colour_manual(values = c(EUR = col_eur, EAS = col_eas)) +
-  scale_x_continuous(breaks = c(0, 0.25, 0.5, 0.75, 1), expand = expansion(mult = c(0.05, 0.15))) +
-  scale_y_continuous(limits = c(0, NA)) +
-  labs(x = "share of shared causal SNPs (f)", y = "MT + ridge − PRSxtra",
-       title = "The margin grows with sharing") +
-  theme_talk() + theme(legend.position = "none")
-```
-:::
-:::
-
-::: {.notes}
-1:00.
-:::
-
-## Making the signed coupling (`mvcs`) work
-
-```{r mvcs-fix, fig.width=12, fig.height=4.0}
+```{r mvcs-fix, fig.width=9, fig.height=4.2, out.height="390px"}
 # Learned R, seed 1, 5000/2000 (PROJECT_NOTES "mvcs saturation"): before = fork 31d3dc2, after = 3fb1b99
 d1 <- data.frame(
   rg = rep(c(0, 0.4, 0.8), 4),
@@ -508,34 +473,19 @@ p1 <- ggplot(d1, aes(rg, r, colour = pop, linetype = when, shape = when)) +
   geom_line(linewidth = 1) + geom_point(size = 3.5) +
   scale_colour_manual(values = c(EUR = col_eur, EAS = col_eas)) +
   scale_shape_manual(values = c("before fix" = 1, "after fix" = 16)) +
+  scale_x_continuous(breaks = c(0, 0.4, 0.8)) +
   coord_equal(xlim = c(0, 1), ylim = c(0, 1)) +
   labs(x = "true rg", y = "learned r (posterior mean)", title = "Learned R now tracks the truth") +
-  theme_talk() + theme(legend.box = "vertical", legend.spacing.y = unit(0, "pt"))
+  theme_talk() + theme(legend.position = "right", legend.box = "vertical")
 
-# summary_h0.1/mvcs_vs_mult.txt, auto phi, f = 1, unit = seed (n = 30)
-d2 <- data.frame(
-  rg = rep(c(0, 0.2, 0.4, 0.6, 0.8), 2),
-  m = c(-0.00412, -0.00351, -0.00137, 0.00207, 0.00725,
-        0.00406, 0.00274, 0.00137, -0.00027, 0.00103),
-  se = c(0.00062, 0.00070, 0.00094, 0.00099, 0.00115,
-         0.00038, 0.00039, 0.00060, 0.00071, 0.00080),
-  pop = rep(c("EAS", "EUR"), each = 5)
-)
-p2 <- ggplot(d2, aes(rg, m, colour = pop)) +
-  geom_hline(yintercept = 0, colour = "#999999") +
-  geom_errorbar(aes(ymin = m - 1.96 * se, ymax = m + 1.96 * se), width = 0.03, linewidth = 0.7) +
-  geom_line(linewidth = 1) + geom_point(size = 3.5) +
-  scale_colour_manual(values = c(EUR = col_eur, EAS = col_eas)) +
-  labs(x = "true rg", y = "mvcs − mult", title = "mvcs vs mult on identical data (h² = 0.1)") +
-  theme_talk()
-p1 + p2 + plot_layout(widths = c(1, 1.25))
+p1
 ```
 
 - At first, R was stuck at 0.95 whatever $r_g$ was. Diagnosis found **two sampler defects**: the R update was not a correlation-matrix conditional, and the σ update dropped its cross-trait term.
-- After the fix, exact-conditional tests pass at every step, and the old bugs fail them as positive controls. In EAS, `mvcs` wins at high $r_g$ (+0.0073 at 0.8) and loses at low $r_g$; the crossover is at $r_g \approx 0.4$.
+- After the fix, exact-conditional tests pass at every step, and the old bugs fail them as positive controls.
 
 ::: {.notes}
-1:00. Left panel is one seed, a diagnosis rather than a result. Right panel is 30 seeds.
+1:00. One seed, a diagnosis rather than a result: before the fix, learned r sat near 0.95 whatever the truth; after it, r tracks the true r_g. Two defects: the R update was not a proper correlation-matrix conditional, and the sigma update dropped its cross-trait term. Neither fix works alone. We now test every step against its exact conditional, and the old bugs fail those tests, which is our positive control.
 :::
 
 ## The ψ ≤ 1 cap: a guard at genome scale
@@ -650,7 +600,7 @@ ggplot(d, aes(arm, gain, fill = rg)) +
 - <span class="caveat">Caveat: the controls share *all* causal SNPs (f = 1). Shared ψ still buys +0.02 to +0.03 at high signal, from location sharing rather than effect direction.</span>
 
 ::: {.notes}
-0:45. Leads into the shared-vs-private experiment on the next slide.
+1:00. The worry is that mvcs wins for some reason other than borrowing across traits. The control is to set the true genetic correlation to zero, so there is nothing to borrow. There, mvcs minus PRS-CSx is close to zero at low per-SNP signal. The borrowing gain, rg 0.8 minus rg 0, is 0.03 to 0.10 in seven of eight arms. Caveat: the controls share all causal SNPs, so some gain at high signal comes from sharing locations rather than effect direction. The shared-versus-private experiment, on the limitations slide, will separate the two.
 :::
 
 # Wrap-up
@@ -663,7 +613,7 @@ ggplot(d, aes(arm, gain, fill = rg)) +
 
 - **Running next:** shared vs private causal SNPs ($f \in \{0, 0.5, 1\}$), to separate location sharing from effect borrowing. Results pending.
 - The tuned `a` often sits at the grid edge (~90% of cells pick the two smallest values).
-- `kron` coupling is still unfixed; the `mvcs` fix is on a fork branch, not yet merged.
+- The `kron` coupling is still unfixed. (The `mvcs` fix is merged into the released code.)
 :::
 
 ::: {.column width="50%"}
@@ -683,11 +633,10 @@ ggplot(d, aes(arm, gain, fill = rg)) +
 
 ## Take-home messages
 
-1. A joint multi-trait, multi-ancestry model beats PRS-CSx and the MTAG → PRS-CSx → ridge pipeline in simulation. The gains are small but consistent at moderate N.
-2. The default coupling (`mult`) shares *where* effects are, not their direction, so it can't exploit genetic correlation. Its gain is flat in $r_g$ in EAS and declines modestly in EUR.
-3. The signed coupling (`mvcs`), after the sampler fixes, gains up to **~+0.12 of the accuracy ceiling** at biobank N with real LD, mostly through real cross-trait borrowing.
-4. Keep PRS-CS's ψ cap: it prevents over-fitting when p ≫ n.
-5. Next: the All of Us validation.
+1. One model can borrow across ancestries *and* traits: `mvcs` shares a local scale across both and learns a signed trait correlation per ancestry.
+2. The signed coupling (`mvcs`), after the sampler fixes, gains up to **~+0.12 of the accuracy ceiling** at biobank N with real LD, mostly through real cross-trait borrowing.
+3. Keep PRS-CS's ψ cap: it prevents over-fitting when p ≫ n.
+4. Next: the All of Us validation, against PRSxtra.
 
 ::: {.notes}
 0:30.
@@ -706,63 +655,81 @@ frederick.boehm@sdstate.edu<br>
 :::
 
 ::: {.column width="45%"}
-![](presentation-assets/qr-fboehm-us.svg){width="320" fig-alt="QR code linking to https://fboehm.us/"}
+![](presentation-assets/qr-prscsx-mt-github.svg){width="320" fig-alt="QR code linking to the PRS-CSx-MT code repository, https://github.com/fboehm/PRScsx_mt"}
 
-<span class="legend-key">Scan for https://fboehm.us/</span>
+<span class="legend-key">Scan for the PRS-CSx-MT code: [https://github.com/fboehm/PRScsx_mt](https://github.com/fboehm/PRScsx_mt)</span>
 :::
 :::
 
-# Backup {visibility="uncounted"}
+# Supplementary slides {visibility="uncounted"}
 
-## B1. Statistical unit {visibility="uncounted"}
-
-- Each paired difference is one (scenario, pop, trait, φ, seed) cell. Rows from the same dataset are not independent.
-- We quote the **seed** as the unit (30 clusters). The seed-clustered SE is 0.00009 against 0.00007 at row level, about 1.5× inflation.
-- A sign test over (scenario × pop) cell means asks whether MT wins in most regimes, rather than on average.
-
-## B2. MT + ridge − PRSxtra by cell {visibility="uncounted"}
+## S1. The LKJ(1) prior on $\mathbf R_k$ {visibility="uncounted"}
 
 ::: {.columns}
-::: {.column width="50%"}
-**EUR**
+::: {.column width="52%"}
+**LKJ** = Lewandowski, Kurowicka & Joe (2009, *J Multivar Anal*), a prior on **correlation matrices**: unit diagonal, positive definite.
 
-| rg \\ f | 0 | 0.25 | 0.5 | 0.75 | 1 |
-|---|---|---|---|---|---|
-| 0 | +0.0022 | +0.0026 | +0.0040 | +0.0044 | +0.0054 |
-| 0.2 | +0.0022 | +0.0027 | +0.0039 | +0.0044 | +0.0053 |
-| 0.4 | +0.0022 | +0.0027 | +0.0038 | +0.0042 | +0.0051 |
-| 0.6 | +0.0022 | +0.0026 | +0.0036 | +0.0039 | +0.0046 |
-| 0.8 | +0.0022 | +0.0025 | +0.0034 | +0.0035 | +0.0041 |
-:::
-::: {.column width="50%"}
-**EAS**
+$$
+p(\mathbf R \mid \eta) \;\propto\; \det(\mathbf R)^{\,\eta - 1}
+$$
 
-| rg \\ f | 0 | 0.25 | 0.5 | 0.75 | 1 |
-|---|---|---|---|---|---|
-| 0 | +0.0038 | +0.0053 | +0.0073 | +0.0092 | +0.0108 |
-| 0.2 | +0.0038 | +0.0055 | +0.0073 | +0.0091 | +0.0108 |
-| 0.4 | +0.0038 | +0.0054 | +0.0072 | +0.0087 | +0.0101 |
-| 0.6 | +0.0038 | +0.0054 | +0.0068 | +0.0081 | +0.0091 |
-| 0.8 | +0.0038 | +0.0053 | +0.0065 | +0.0070 | +0.0077 |
-:::
+- $\eta = 1$: **uniform** over all valid $T \times T$ correlation matrices.
+- $\eta > 1$: favours matrices near $\mathbf I$ (weak trait correlation).
+- $\eta < 1$: favours strong correlations.
+
+With two traits, LKJ(1) makes the correlation $r$ uniform between −1 and 1. The prior takes no position on its size or **sign**: the data decide.
 :::
 
-All cells have a 95% CI that excludes 0.
+::: {.column width="48%"}
+```{r lkj, fig.width=6, fig.height=3.6, out.height="265px"}
+# LKJ(eta) with T = 2: (r + 1) / 2 ~ Beta(eta, eta), so p(r) = dbeta((r + 1) / 2, eta, eta) / 2.
+r <- seq(-0.995, 0.995, length.out = 400)
+etas <- c(0.5, 1, 2, 5)
+d <- do.call(rbind, lapply(etas, function(e)
+  data.frame(r = r, dens = dbeta((r + 1) / 2, e, e) / 2, eta = paste0("η = ", e))))
+d$eta <- factor(d$eta, levels = paste0("η = ", etas))
+ggplot(d, aes(r, dens, colour = eta, linewidth = eta)) +
+  geom_line() +
+  scale_colour_manual(values = c("η = 0.5" = col_base, "η = 1" = "#c8102e",
+                                 "η = 2" = col_eur, "η = 5" = col_eas)) +
+  scale_linewidth_manual(values = c("η = 0.5" = 1, "η = 1" = 1.8, "η = 2" = 1, "η = 5" = 1),
+                         guide = "none") +
+  coord_cartesian(ylim = c(0, 1.6)) +
+  labs(x = "trait correlation r", y = "prior density",
+       title = "LKJ(η) prior on r, two traits") +
+  theme_talk(15)
+```
 
-## B3. The two `mvcs` defects {visibility="uncounted"}
+::: {.algo}
+**In the sampler** (step 0), the data enter through the **scatter**, a sum over the $p_k$ SNPs in ancestry $k$:
+
+$$
+\mathbf S_k = \sum_j \boldsymbol\alpha_{jk}\boldsymbol\alpha_{jk}^\top/\psi_j
+$$
+
+Conditional, over correlation matrices only (LKJ(1) adds nothing to the density):
+
+$$
+p(\mathbf R_k \mid \cdot) \propto \det(\mathbf R_k)^{-p_k/2} \exp\!\Big(\!-\tfrac12 \operatorname{tr}\big(\mathbf R_k^{-1}\mathbf S_k\big)\Big)
+$$
+:::
+:::
+:::
+
+## S2. The two `mvcs` defects {visibility="uncounted"}
 
 1. **R update:** it drew an inverse-Wishart *covariance* and rescaled it to a correlation. That is not the conditional of a correlation matrix, and it is wrong when the ψ cap pins the scale. **Fix:** an exact elementwise slice-Gibbs draw with a unit diagonal and an LKJ(1) prior, valid for any T.
 2. **σ update:** it omitted the cross-trait $1/\sqrt\sigma$ term, so σ diverges once $1 - r^2 < p/(n+p)$. **Fix:** an exact draw from the modified half-normal conditional.
 
 Neither fix works alone; both are needed (shown by bisection).
 
-## B4. Where the r overshoot comes from {visibility="uncounted"}
+## S3. Where the r overshoot comes from {visibility="uncounted"}
 
 - **n_swap** (2 × 2 of GWAS N): the overshoot follows each population's **own** N. At own N 20k, r = 0.88–0.96; at own N 3k, r = 0.76–0.81 (truth 0.8).
 - **psi_cap:** removing the cap brings r at 20k down to 0.75–0.78, so the cap causes the overshoot at large N.
 - With real LD and a 500-person panel, the overshoot shrinks: r = 0.89 at nc 15.
 
-## B5. Per-causal-SNP noncentrality {visibility="uncounted"}
+## S4. Per-causal-SNP noncentrality {visibility="uncounted"}
 
 | | EUR 20k | EAS 3k | EUR 300k | EAS 50k |
 |---|---|---|---|---|
@@ -773,7 +740,7 @@ Neither fix works alone; both are needed (shown by bisection).
 
 The cap's effect flips sign with this quantity.
 
-## B6. Synthetic vs real LD {visibility="uncounted"}
+## S5. Synthetic vs real LD {visibility="uncounted"}
 
 mvcs − PRS-CSx at $r_g$ 0.8, auto φ, share of ceiling:
 
@@ -786,13 +753,7 @@ mvcs − PRS-CSx at $r_g$ 0.8, auto φ, share of ceiling:
 
 PRS-CSx is stronger with real LD (EUR h² 0.1 / 1%: 0.575 vs 0.426), which leaves mvcs less to gain.
 
-## B7. Prior bug history {visibility="uncounted"}
-
-- The original `mult` sampler drew $\psi_{jt}$ from GIG$(-n_j/2,\ 2\lambda,\ \cdot)$. That implies an improper Gamma(0, λ) prior.
-- It over-shrank at low h² (MT lost 0.09–0.12 at h² = 0.1) and gave a **spurious +0.06 EAS gain** even with independent traits.
-- **Fix:** $\psi_{jt} \sim$ Gamma(α = 1, λ_t) truncated to (0, 1], with λ_t learned (Gamma(1,1) hyperprior). With φ fixed, the gain at independent traits is now nil (+0.0007 ± 0.0004).
-
-## B8. All of Us pipeline {visibility="uncounted"}
+## S6. All of Us pipeline {visibility="uncounted"}
 
 ```{dot}
 //| fig-width: 11

@@ -53,3 +53,8 @@ download_*.log
 # Rendered slides (rebuild with: quarto render presentation-slides.qmd)
 presentation-slides.html
 presentation-slides_files/
+
+# Published-journal figures used in the slides: kept locally, not redistributed
+presentation-assets/41588_2019_379_Fig3_HTML.png
+presentation-assets/martin2019-title.png
+presentation-assets/Martin et al. - 2019*.xcf
