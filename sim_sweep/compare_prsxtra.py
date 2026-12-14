@@ -79,7 +79,7 @@ _RESULT_FIELDS = [
     'scenario', 'group', 'seed', 'pop', 'trait', 'n_gwas',
     'rg', 'frac_shared_causal', 'n_pop', 'n_trait', 'h2', 'phi',
     'method', 'n_candidates', 'ridge_lambda', 'corr_pred', 'r2_pred', 'time_s',
-    'prscsx_mt_sha',
+    'prscsx_mt_sha', 'prscsx_sha',
 ]
 _RIDGE_FOLDS = 10
 _MTAG_MIN_MEAN_CHI2 = 1.02   # He et al.: weaker traits keep their raw GWAS
@@ -378,6 +378,7 @@ def run_replicate(scenario, seed, n_snp, n_iter, n_burnin, base_out_dir,
                     'ridge_lambda': lam, 'corr_pred': r, 'r2_pred': r * r,
                     'time_s': round(times[fam], 1),
                     'prscsx_mt_sha': ror.PRSCSX_MT_SHA,
+                    'prscsx_sha': ror.PRSCSX_SHA,
                 })
 
     n_fallback = sum(not u for u in mtag_used.values())

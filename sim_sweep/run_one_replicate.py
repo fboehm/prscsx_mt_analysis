@@ -67,7 +67,8 @@ def _git_sha(path, env_var=None):
     exports the SHAs; `env_var` names that export, and it wins when set.
     """
     if env_var and os.environ.get(env_var):
-        return os.environ[env_var][:7]
+        v = os.environ[env_var]
+        return v[:7] + ('-dirty' if v.endswith('-dirty') else '')
     try:
         rev = subprocess.run(['git', '-C', path, 'rev-parse', '--short', 'HEAD'],
                              capture_output=True, text=True, timeout=30)

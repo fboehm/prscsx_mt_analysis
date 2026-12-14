@@ -74,6 +74,7 @@ Notes
 """
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -127,8 +128,22 @@ def _git_sha(path):
         return "unknown"
 
 
-PRSCSX_SHA    = _git_sha(PRSCSX_DIR)
-PRSCSX_MT_SHA = _git_sha(PRSCSX_MT_DIR)
+def _sampler_sha(path, env_var):
+    """The SHA for the rerun triggers above, and for the runners to stamp.
+
+    Compute nodes have no git, so a job's own git lookup gives 'unknown' (every
+    row of the PRSxtra v3 run, 2026-12-14). Here on the login node git works: put
+    the SHA in the environment, which sbatch forwards to each job. A Slurm job
+    re-parses this file on its compute node, where git fails; it then reads the
+    forwarded value back. Both runners stamp `env_var` when it is set."""
+    sha = _git_sha(path)
+    if sha != "unknown":
+        os.environ[env_var] = sha
+    return os.environ.get(env_var, sha)
+
+
+PRSCSX_SHA    = _sampler_sha(PRSCSX_DIR, "SWEEP_PRSCSX_SHA")
+PRSCSX_MT_SHA = _sampler_sha(PRSCSX_MT_DIR, "SWEEP_PRSCSX_MT_SHA")
 RUNNER         = str(SWEEP_DIR / "run_one_replicate.py")
 COLLECTOR      = str(SWEEP_DIR / "collect_results.py")
 PRSXTRA_RUNNER = str(SWEEP_DIR / "compare_prsxtra.py")
