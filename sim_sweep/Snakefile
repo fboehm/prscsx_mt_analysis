@@ -173,6 +173,11 @@ PRSXTRA_SCENARIOS = [n for n, s in SCENARIO_META.items()
                      if s.get("group") in PRSXTRA_GROUPS]
 PRSXTRA_PHIS      = ["auto" if str(p) == "auto" else "%g" % float(p)
                      for p in config.get("prsxtra_phi", ["auto"])]
+# PRS-CSx-MT coupling(s) for compare_prsxtra.py --cross_trait; a YAML list or a
+# comma string. "mult,mvcs" adds the prscsx_mt_mvcs(_ridge) methods.
+_px_ct = config.get("prsxtra_cross_trait", "mult")
+PRSXTRA_CROSS_TRAIT = (",".join(_px_ct) if isinstance(_px_ct, (list, tuple))
+                       else str(_px_ct))
 
 PRSXTRA_CSVS = expand(
     PRSXTRA_DIR + "/{scenario}/seed_{seed}/result_prsxtra_phi{phi}.csv",
@@ -395,6 +400,7 @@ rule run_prsxtra:
         n_test         = config.get("prsxtra_n_test", 5000),
         ld_hetero      = config.get("ld_hetero", 0.15),
         tune_frac      = config.get("prsxtra_tune_frac", 0.5),
+        cross_trait    = PRSXTRA_CROSS_TRAIT,
     threads: 1
     resources:
         runtime       = replicate_runtime,   # minutes
@@ -417,6 +423,7 @@ rule run_prsxtra:
             --n_test         {params.n_test} \
             --ld_hetero      {params.ld_hetero} \
             --tune_frac      {params.tune_frac} \
+            --cross_trait    {params.cross_trait} \
             > "{log}" 2>&1
         """
 

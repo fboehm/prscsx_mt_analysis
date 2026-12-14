@@ -22,6 +22,14 @@ Contrasts (paired within scenario x seed x ancestry):
   mt_alone              prscsx_mt - prscsx              joint model with no tuning
   stacking_on_mt        prscsx_mt_ridge - prscsx_mt     what ridge adds on top of MT
 
+When the run has the mvcs arm (compare_prsxtra.py --cross_trait mult,mvcs), also:
+  mvcs_ridge_vs_prsxtra prscsx_mt_mvcs_ridge - prsxtra  mvcs + ridge vs PRSxtra
+  mvcs_vs_mult_ridge    prscsx_mt_mvcs_ridge - prscsx_mt_ridge
+                                                        does signed coupling still pay
+                                                        once ridge can sign-weight scores
+  mvcs_vs_mult          prscsx_mt_mvcs - prscsx_mt      the same, untuned
+Unlabelled PRS-CSx-MT is the default mult coupling.
+
 realized_rg = rg x frac_shared_causal: the genetic correlation the traits
 actually have (rg only acts on the shared causal SNPs; see simulate_mt.py).
 
@@ -57,7 +65,11 @@ METHOD_LABELS = {
     'prsxtra':         'PRSxtra',
     'prscsx_mt':       'PRS-CSx-MT',
     'prscsx_mt_ridge': 'PRS-CSx-MT + ridge',
+    'prscsx_mt_mvcs':       'PRS-CSx-MT, mvcs',
+    'prscsx_mt_mvcs_ridge': 'PRS-CSx-MT, mvcs + ridge',
 }
+# Present only in runs with the mvcs arm; added to METHODS / CONTRASTS when found.
+MVCS_METHODS = ['prscsx_mt_mvcs', 'prscsx_mt_mvcs_ridge']
 CONTRASTS = [
     ('mt_ridge_vs_prsxtra', 'prscsx_mt_ridge', 'prsxtra',     'PRS-CSx-MT + ridge − PRSxtra'),
     ('mt_vs_prsxtra',       'prscsx_mt',       'prsxtra',     'PRS-CSx-MT (untuned) − PRSxtra'),
@@ -66,7 +78,16 @@ CONTRASTS = [
     ('mt_alone',            'prscsx_mt',       'prscsx',      'PRS-CSx-MT − PRS-CSx'),
     ('stacking_on_mt',      'prscsx_mt_ridge', 'prscsx_mt',   'PRS-CSx-MT + ridge − PRS-CSx-MT'),
 ]
+MVCS_CONTRASTS = [
+    ('mvcs_ridge_vs_prsxtra', 'prscsx_mt_mvcs_ridge', 'prsxtra',
+     'PRS-CSx-MT, mvcs + ridge − PRSxtra'),
+    ('mvcs_vs_mult_ridge',    'prscsx_mt_mvcs_ridge', 'prscsx_mt_ridge',
+     'mvcs + ridge − mult + ridge'),
+    ('mvcs_vs_mult',          'prscsx_mt_mvcs',       'prscsx_mt',
+     'mvcs − mult (untuned)'),
+]
 HEADLINE = 'mt_ridge_vs_prsxtra'
+MVCS_HEADLINE = 'mvcs_ridge_vs_prsxtra'
 
 
 # ── loading / completeness ───────────────────────────────────────────────────
@@ -345,6 +366,11 @@ def main():
     out_dir = args.out_dir
     os.makedirs(out_dir, exist_ok=True)
     rows, n_files = load_rows(args.results_dir)
+    global METHODS, CONTRASTS
+    if set(MVCS_METHODS) <= {r['method'] for r in rows}:
+        METHODS = METHODS + MVCS_METHODS
+        CONTRASTS = CONTRASTS + MVCS_CONTRASTS
+    has_mvcs = MVCS_HEADLINE in [c[0] for c in CONTRASTS]
     comp_lines, missing, expected = completeness(
         rows, args.results_dir, args.scenarios_file, args.group, args.n_seeds)
     vals, meta = per_seed_values(rows, args.metric, args.by_trait, set(expected))
@@ -367,8 +393,11 @@ def main():
               'Unit of replication: seed (%s). Δ = paired difference within seed; '
               'CI = 95%% t-interval over seeds; p = paired t-test; win = share of seeds with Δ > 0.'
               % (metric_label, 'traits kept separate' if args.by_trait
-                 else 'the two traits averaged within seed'), '',
-              '## Completeness', ''] + comp_lines + ['']
+                 else 'the two traits averaged within seed'), '']
+    if has_mvcs:
+        report += ['PRS-CSx-MT without a coupling label uses the default `mult` coupling; '
+                   '`mvcs` rows use the signed coupling on the same data, split and PRSxtra.', '']
+    report += ['## Completeness', ''] + comp_lines + ['']
 
     method_rows, cell_rows, pooled_rows, frac_rows, rg_rows = [], [], [], [], []
     scen_all, by_rf_all = scen, by_rf
@@ -428,7 +457,9 @@ def main():
                                               pop=pop, contrast=name, n_seeds=s['n'],
                                               mean=s['mean'], se=s['se'], ci_lo=s['lo'],
                                               ci_hi=s['hi'], p=s['p'], win_rate=s['win']))
-            for name, a, b, lab in CONTRASTS[:2]:
+            grid_names = [HEADLINE, 'mt_vs_prsxtra'] + (
+                [MVCS_HEADLINE, 'mvcs_vs_mult_ridge'] if has_mvcs else [])
+            for name, a, b, lab in [c for c in CONTRASTS if c[0] in grid_names]:
                 report += ['### %s, by rg × frac' % lab, '',
                            'Rows: nominal rg; columns: frac_shared_causal. '
                            '\\* = 95% CI excludes 0. Realized rg = rg × frac.', '']
@@ -478,6 +509,14 @@ def main():
                     ('fig_untuned_grid_%s.png' % ftag,
                      lambda p: fig_grid(plt, cmap, grids['mt_vs_prsxtra'], rgs, fracs, pops,
                                         'PRS-CSx-MT (untuned) − PRSxtra (%s, %s)' % (metric_label, tag), p)),
+                ] + ([
+                    ('fig_mvcs_headline_grid_%s.png' % ftag,
+                     lambda p: fig_grid(plt, cmap, grids[MVCS_HEADLINE], rgs, fracs, pops,
+                                        'PRS-CSx-MT, mvcs + ridge − PRSxtra (%s, %s)' % (metric_label, tag), p)),
+                    ('fig_mvcs_vs_mult_ridge_grid_%s.png' % ftag,
+                     lambda p: fig_grid(plt, cmap, grids['mvcs_vs_mult_ridge'], rgs, fracs, pops,
+                                        'mvcs + ridge − mult + ridge (%s, %s)' % (metric_label, tag), p)),
+                ] if has_mvcs else []) + [
                     ('fig_methods_%s.png' % ftag,
                      lambda p: fig_methods(plt, summ, pops, metric_label + ', mean ± 95% CI', p)),
                     ('fig_contrasts_by_frac_%s.png' % ftag,
@@ -508,12 +547,14 @@ def main():
 
     # console: completeness + headline
     print('\n'.join(comp_lines))
-    print('\nHeadline (pooled over grid): %s' % CONTRASTS[0][3])
-    for r in pooled_rows:
-        if r['contrast'] == HEADLINE:
-            print('  phi=%-5s %-4s%s  Δ=%+.4f  [%+.4f, %+.4f]  p=%s  win=%.0f%%' % (
-                r['phi'], r['pop'], '' if r['trait'] == 'all' else ' t' + r['trait'],
-                r['mean'], r['ci_lo'], r['ci_hi'], _fmt_p(r['p']), 100 * r['win_rate']))
+    labels = {c[0]: c[3] for c in CONTRASTS}
+    for head in [HEADLINE] + ([MVCS_HEADLINE, 'mvcs_vs_mult_ridge'] if has_mvcs else []):
+        print('\nHeadline (pooled over grid): %s' % labels[head])
+        for r in pooled_rows:
+            if r['contrast'] == head:
+                print('  phi=%-5s %-4s%s  Δ=%+.4f  [%+.4f, %+.4f]  p=%s  win=%.0f%%' % (
+                    r['phi'], r['pop'], '' if r['trait'] == 'all' else ' t' + r['trait'],
+                    r['mean'], r['ci_lo'], r['ci_hi'], _fmt_p(r['p']), 100 * r['win_rate']))
     print('\nWrote report.md, CSV tables%s -> %s'
           % ('' if plt is None else ' and figures', out_dir))
     if plt is None and not args.no_figures:

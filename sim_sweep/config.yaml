@@ -119,6 +119,13 @@ prsxtra_n_test:    5000             # held-out people per population for the PRS
                                     # tune `a`, so it needs no split and must stay put to
                                     # stay comparable with October and the v2 rerun.
 prsxtra_tune_frac: 0.5              # share of prsxtra_n_test used to fit ridge weights
+prsxtra_cross_trait: mult           # PRS-CSx-MT coupling(s). "mult,mvcs" adds the
+                                    # prscsx_mt_mvcs(_ridge) arm; mvcs needs PRScsx_mt at
+                                    # 3fb1b99 or later (the run stops otherwise). The mult
+                                    # rows stay identical to a mult-only run. Give it its
+                                    # own results dir so v2's files are not overwritten:
+                                    #   --config prsxtra_cross_trait=mult,mvcs
+                                    #            prsxtra_results_dir=results_prsxtra_v3
 
 # ── optional path overrides (else derived from the Snakefile location) ───────
 # scenarios_file: "scenarios.json"

@@ -30,6 +30,17 @@ their difference isolates MTAG+PRS-CSx versus the joint PRS-CSx-MT model. The
 untuned PRS-CSx-MT vs PRSxtra comparison additionally credits PRSxtra with the
 tuning sample.
 
+--cross_trait picks the PRS-CSx-MT coupling(s), comma-separated (default 'mult',
+the only one the v2 run used). 'mult' keeps the names above; any other coupling
+adds its own pair, e.g. --cross_trait mult,mvcs adds
+  prscsx_mt_mvcs        PRS-CSx-MT with the signed mvcs coupling, no tuning
+  prscsx_mt_mvcs_ridge  the same -> ridge over all n_pop x n_trait scores
+on the same data, tuning/validation split and PRSxtra, so mvcs + ridge vs PRSxtra
+and vs mult + ridge are both paired within the replicate. The mult rows match a
+mult-only run exactly: the extra stacks draw their CV folds from their own seed,
+not the shared stream that sets the split. Leaving mult out shifts that stream,
+so the split, and every row, then differs from a mult-only run of the same seed.
+
 MTAG here is a self-contained re-implementation of the Turley et al. (2018)
 estimator on standardized effects (beta_std = Z / sqrt(N)), with Omega from the
 method of moments over all SNPs and Sigma = diag(1/N) (+ the scenario's oracle
@@ -68,9 +79,33 @@ _RESULT_FIELDS = [
     'scenario', 'group', 'seed', 'pop', 'trait', 'n_gwas',
     'rg', 'frac_shared_causal', 'n_pop', 'n_trait', 'h2', 'phi',
     'method', 'n_candidates', 'ridge_lambda', 'corr_pred', 'r2_pred', 'time_s',
+    'prscsx_mt_sha',
 ]
 _RIDGE_FOLDS = 10
 _MTAG_MIN_MEAN_CHI2 = 1.02   # He et al.: weaker traits keep their raw GWAS
+
+
+def _mt_family(cross_trait):
+    """Method/fit-dir name for a PRS-CSx-MT coupling: 'mult' keeps the v2 name."""
+    return 'prscsx_mt' if cross_trait == 'mult' else 'prscsx_mt_' + cross_trait
+
+
+def _check_cross_trait(modes):
+    """Validate the couplings before any fitting starts."""
+    if not modes:
+        sys.exit('--cross_trait needs at least one coupling')
+    bad = [m for m in modes if m not in ror._CROSS_TRAIT_MODES]
+    if bad:
+        # mcmc_gtb_mt branches on equality, so an unknown value would run as
+        # plain shared-psi and look like a null result.
+        sys.exit('--cross_trait: %s not in %s'
+                 % (', '.join(bad), ', '.join(ror._CROSS_TRAIT_MODES)))
+    # Before fork commit 3fb1b99, mvcs's learned R saturates at |R| ~ 0.985 for
+    # any rg (sim_sweep/mvcs_diagnosis/). The fix added _sample_corr_exact.
+    if 'mvcs' in modes and not hasattr(ror.mcmc_gtb_mt, '_sample_corr_exact'):
+        sys.exit('--cross_trait mvcs needs the fixed sampler (PRScsx_mt commit 3fb1b99 '
+                 'or later, branch fix/mvcs-exact-conditionals); %s is at %s'
+                 % (ror._mt_dir, ror.PRSCSX_MT_SHA))
 
 
 # ── MTAG ─────────────────────────────────────────────────────────────────────
@@ -207,7 +242,10 @@ def _score(X, name2col, beta, snps):
 
 # ── one replicate ────────────────────────────────────────────────────────────
 def run_replicate(scenario, seed, n_snp, n_iter, n_burnin, base_out_dir,
-                  phi=None, n_ref=500, n_test=5000, ld_hetero=0.15, tune_frac=0.5):
+                  phi=None, n_ref=500, n_test=5000, ld_hetero=0.15, tune_frac=0.5,
+                  cross_trait=('mult',)):
+    _check_cross_trait(cross_trait)
+    mt_fams = [_mt_family(m) for m in cross_trait]
     name      = scenario['name']
     n_pop     = scenario['n_pop']
     n_trait   = scenario['n_trait']
@@ -267,13 +305,16 @@ def run_replicate(scenario, seed, n_snp, n_iter, n_burnin, base_out_dir,
             n_iter, n_burnin, ror._derive_seed(seed, 3, tt), phi=phi)
     times['mtag_prscsx'] = time.time() - t0
 
-    t0 = time.time()
     sst_mt = {(pp, tt): os.path.join(data_dir, 'sst_%s_trait%d.txt' % (pop_labels[pp], tt))
               for pp in range(n_pop) for tt in range(n_trait)}
-    ror._run_prscsx_mt(data_dir, bim, sst_mt, n_gwas_dict, pop_labels,
-                       os.path.join(fit_dir, 'prscsx_mt'), 'prs_mt', n_trait,
-                       rho_e, n_iter, n_burnin, ror._derive_seed(seed, 2), phi=phi)
-    times['prscsx_mt'] = time.time() - t0
+    for mode, fam in zip(cross_trait, mt_fams):
+        # same sampler seed for every coupling, as in the main sweep's mvcs cells
+        t0 = time.time()
+        ror._run_prscsx_mt(data_dir, bim, sst_mt, n_gwas_dict, pop_labels,
+                           os.path.join(fit_dir, fam), 'prs_mt', n_trait,
+                           rho_e, n_iter, n_burnin, ror._derive_seed(seed, 2), phi=phi,
+                           cross_trait=mode)
+        times[fam] = time.time() - t0
 
     # Posterior effects: post[family][(score_pop_idx, trait)] = (beta, snps)
     post = defaultdict(dict)
@@ -283,8 +324,9 @@ def run_replicate(scenario, seed, n_snp, n_iter, n_burnin, base_out_dir,
                 os.path.join(fit_dir, 'prscsx_t%d' % tt), 'prs_t%d' % tt, pop, 0, False)
             post['mtag_prscsx'][(pp, tt)] = _posterior(
                 os.path.join(fit_dir, 'mtag_prscsx_t%d' % tt), 'mtag_t%d' % tt, pop, 0, False)
-            post['prscsx_mt'][(pp, tt)] = _posterior(
-                os.path.join(fit_dir, 'prscsx_mt'), 'prs_mt', pop, tt, True)
+            for fam in mt_fams:
+                post[fam][(pp, tt)] = _posterior(
+                    os.path.join(fit_dir, fam), 'prs_mt', pop, tt, True)
 
     # ── evaluate in each target ancestry: tuning / validation split ──────────
     test = ror._load_test_data(data_dir, pop_labels)
@@ -304,17 +346,23 @@ def run_replicate(scenario, seed, n_snp, n_iter, n_burnin, base_out_dir,
             y = Y[:, tt]
             res = {}   # method -> (score vector over all test indiv, n_cand, lambda)
 
-            for fam in ('prscsx', 'prscsx_mt', 'mtag_prscsx'):
+            for fam in ['prscsx'] + mt_fams + ['mtag_prscsx']:
                 res[fam] = (cand[fam][(tp, tt)], 1, '')
 
             stacks = {
                 'prsxa':           ('prscsx',      [(pp, tt) for pp in range(n_pop)]),
                 'prsxtra':         ('mtag_prscsx', sorted(cand['mtag_prscsx'])),
-                'prscsx_mt_ridge': ('prscsx_mt',   sorted(cand['prscsx_mt'])),
             }
+            for fam in mt_fams:
+                stacks[fam + '_ridge'] = (fam, sorted(cand[fam]))
             for method, (fam, keys) in stacks.items():
                 C = np.column_stack([cand[fam][k] for k in keys])
-                predict, lam = ridge_cv(C[tune], y[tune], rng)
+                # v2's three stacks share `rng`, which also draws the next split;
+                # the other couplings' stacks get their own seed so adding one
+                # leaves the split and the v2 rows unchanged.
+                cv_rng = (rng if fam in ('prscsx', 'mtag_prscsx', 'prscsx_mt') else
+                          np.random.RandomState(ror._derive_seed(seed, 5, tp, tt)))
+                predict, lam = ridge_cv(C[tune], y[tune], cv_rng)
                 res[method] = (predict(C), len(keys), lam)
 
             for method, (s, n_cand, lam) in res.items():
@@ -329,6 +377,7 @@ def run_replicate(scenario, seed, n_snp, n_iter, n_burnin, base_out_dir,
                     'method': method, 'n_candidates': n_cand,
                     'ridge_lambda': lam, 'corr_pred': r, 'r2_pred': r * r,
                     'time_s': round(times[fam], 1),
+                    'prscsx_mt_sha': ror.PRSCSX_MT_SHA,
                 })
 
     n_fallback = sum(not u for u in mtag_used.values())
@@ -401,6 +450,9 @@ def _parse_args():
     p.add_argument('--tune_frac', type=float, default=0.5,
                    help='Fraction of the target individuals used to fit ridge weights.')
     p.add_argument('--ld_hetero', type=float, default=0.15)
+    p.add_argument('--cross_trait', default='mult',
+                   help="PRS-CSx-MT coupling(s), comma-separated: 'mult' (default, as in "
+                        "v2), or e.g. 'mult,mvcs' to add the prscsx_mt_mvcs(_ridge) arm.")
     return p.parse_args()
 
 
@@ -418,11 +470,15 @@ def main():
         sys.exit('ERROR: scenario "%s" not found in %s'
                  % (args.scenario_name, args.scenarios_file))
     phi = None if args.phi == 'auto' else float(args.phi)
+    cross_trait = tuple(dict.fromkeys(m.strip() for m in args.cross_trait.split(',')
+                                      if m.strip()))
+    _check_cross_trait(cross_trait)
 
     rows = run_replicate(
         scenario_map[args.scenario_name], args.seed, args.n_snp, args.n_iter,
         args.n_burnin, args.out_dir, phi=phi, n_ref=args.n_ref,
-        n_test=args.n_test, ld_hetero=args.ld_hetero, tune_frac=args.tune_frac)
+        n_test=args.n_test, ld_hetero=args.ld_hetero, tune_frac=args.tune_frac,
+        cross_trait=cross_trait)
 
     phi_tag = 'auto' if phi is None else '%g' % phi
     csv_path = os.path.join(args.out_dir, args.scenario_name, 'seed_%d' % args.seed,
