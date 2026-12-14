@@ -30,6 +30,11 @@ When the run has the mvcs arm (compare_prsxtra.py --cross_trait mult,mvcs), also
   mvcs_vs_mult          prscsx_mt_mvcs - prscsx_mt      the same, untuned
 Unlabelled PRS-CSx-MT is the default mult coupling.
 
+A group whose scenarios differ in more than rg x frac (e.g. prsxtra_chr22, which
+also varies GWAS N and architecture) gets per-scenario tables instead of the
+rg x frac grids and marginal trends. Rows scored in real-LD mode (scoring =
+'analytic') are labelled as analytic genome-scale accuracy.
+
 realized_rg = rg x frac_shared_causal: the genetic correlation the traits
 actually have (rg only acts on the shared causal SNPs; see simulate_mt.py).
 
@@ -382,17 +387,26 @@ def main():
     pops   = sorted({k[2] for k in vals}, key=lambda p: ['EUR', 'EAS', 'AFR', 'SAS', 'AMR'].index(p)
                     if p in ('EUR', 'EAS', 'AFR', 'SAS', 'AMR') else 99)
     trs    = sorted({k[3] for k in vals})
-    scen   = sorted({k[1] for k in vals}, key=lambda s: meta[s])
+    scen   = sorted({k[1] for k in vals}, key=lambda s: (meta[s], s))
     rgs    = sorted({meta[s][0] for s in scen})
     fracs  = sorted({meta[s][1] for s in scen})
     by_rf  = {meta[s]: s for s in scen}
+    # an rg x frac grid only if (rg, frac) names one scenario each
+    is_grid = len(by_rf) == len(scen)
+    analytic = any(r.get('scoring') == 'analytic' for r in rows)
+    grid_names = [HEADLINE, 'mt_vs_prsxtra'] + (
+        [MVCS_HEADLINE, 'mvcs_vs_mult_ridge'] if has_mvcs else [])
 
     plt, cmap = (None, None) if args.no_figures else _mpl()
+    where = (', analytic, at genome scale: population accuracy from the true LD with the genome '
+             'taken as `genome_k` copies of the simulated chromosome; ridge weights fit on a '
+             'simulated tuning sample' if analytic
+             else ' in the held-out validation half of each target ancestry')
     report = ['# PRS-CSx-MT vs PRSxtra — simulation results', '',
-              'Metric: **%s** in the held-out validation half of each target ancestry. '
+              'Metric: **%s**%s. '
               'Unit of replication: seed (%s). Δ = paired difference within seed; '
               'CI = 95%% t-interval over seeds; p = paired t-test; win = share of seeds with Δ > 0.'
-              % (metric_label, 'traits kept separate' if args.by_trait
+              % (metric_label, where, 'traits kept separate' if args.by_trait
                  else 'the two traits averaged within seed'), '']
     if has_mvcs:
         report += ['PRS-CSx-MT without a coupling label uses the default `mult` coupling; '
@@ -425,7 +439,8 @@ def main():
                     rel = ('%+.1f%%' % (100 * (s['mean'] / ref - 1))
                            if ref and m != 'prsxtra' else '—')
                     body.append([pop, METHOD_LABELS[m], '%.4f' % s['mean'], '%.4f' % s['se'], rel])
-            report += ['### Method accuracy, pooled over the %d grid cells' % len(scen), '']
+            report += ['### Method accuracy, pooled over the %d %s' % (
+                len(scen), 'grid cells' if is_grid else 'scenarios'), '']
             report += _md_table(['ancestry', 'method', 'mean', 'SE', 'vs PRSxtra'], body) + ['']
 
             # 2. pooled contrasts
@@ -441,7 +456,8 @@ def main():
                     body.append([pop, lab, '%+.4f' % s['mean'],
                                  '[%+.4f, %+.4f]' % (s['lo'], s['hi']),
                                  _fmt_p(s['p']), '%.0f%%' % (100 * s['win'])])
-            report += ['### Paired contrasts, pooled over the grid', '']
+            report += ['### Paired contrasts, pooled over the %s' % (
+                'grid' if is_grid else 'scenarios'), '']
             report += _md_table(['ancestry', 'contrast', 'Δ', '95% CI', 'p', 'win'], body) + ['']
 
             # 3. per-cell contrasts (rg x frac grids)
@@ -452,14 +468,30 @@ def main():
                     for name, a, b, lab in CONTRASTS:
                         s = summarize(paired(vals, a, b, [(phi, s_name, pop, tr)]))
                         grids[name][(pop, rg, fr)] = s
+                        grids[name][(pop, rg, fr, s_name)] = s
                         cell_rows.append(dict(phi=phi, trait=tr, scenario=s_name, rg=rg,
                                               frac_shared_causal=fr, realized_rg=rg * fr,
                                               pop=pop, contrast=name, n_seeds=s['n'],
                                               mean=s['mean'], se=s['se'], ci_lo=s['lo'],
                                               ci_hi=s['hi'], p=s['p'], win_rate=s['win']))
-            grid_names = [HEADLINE, 'mt_vs_prsxtra'] + (
-                [MVCS_HEADLINE, 'mvcs_vs_mult_ridge'] if has_mvcs else [])
-            for name, a, b, lab in [c for c in CONTRASTS if c[0] in grid_names]:
+            if not is_grid:
+                key_c = [c for c in CONTRASTS if c[0] in grid_names]
+                report += ['### Key contrasts by scenario', '',
+                           '\\* = 95% CI excludes 0. Every contrast, with CIs, is in '
+                           '`contrasts_by_cell.csv`.', '']
+                for pop in pops:
+                    body = []
+                    for s_name in scen:
+                        row = [s_name]
+                        for name, a, b, lab in key_c:
+                            c = grids[name].get((pop, meta[s_name][0], meta[s_name][1], s_name))
+                            row.append('—' if c is None or not c['n'] else '%+.4f%s' % (
+                                c['mean'], '\\*' if (c['lo'] > 0 or c['hi'] < 0) else ''))
+                        body.append(row)
+                    report += ['**%s**' % pop, '']
+                    report += _md_table(['scenario'] + [c[3] for c in key_c], body) + ['']
+            for name, a, b, lab in ([c for c in CONTRASTS if c[0] in grid_names]
+                                    if is_grid else []):
                 report += ['### %s, by rg × frac' % lab, '',
                            'Rows: nominal rg; columns: frac_shared_causal. '
                            '\\* = 95% CI excludes 0. Realized rg = rg × frac.', '']
@@ -477,7 +509,8 @@ def main():
 
             # 4. marginal trends: by frac (pooled over rg) and by rg (pooled over frac)
             byfrac = {}
-            for margin, levels, out in (('frac', fracs, frac_rows), ('rg', rgs, rg_rows)):
+            for margin, levels, out in ((('frac', fracs, frac_rows), ('rg', rgs, rg_rows))
+                                        if is_grid else ()):
                 body = []
                 for pop in pops:
                     for name, a, b, lab in CONTRASTS:
@@ -502,7 +535,7 @@ def main():
             # figures
             if plt is not None:
                 ftag = 'phi%s%s' % (phi, '' if tr == 'all' else '_trait%s' % tr)
-                figs = [
+                figs = [] if not is_grid else [
                     ('fig_headline_grid_%s.png' % ftag,
                      lambda p: fig_grid(plt, cmap, grids[HEADLINE], rgs, fracs, pops,
                                         'PRS-CSx-MT + ridge − PRSxtra (%s, %s)' % (metric_label, tag), p)),
@@ -516,9 +549,10 @@ def main():
                     ('fig_mvcs_vs_mult_ridge_grid_%s.png' % ftag,
                      lambda p: fig_grid(plt, cmap, grids['mvcs_vs_mult_ridge'], rgs, fracs, pops,
                                         'mvcs + ridge − mult + ridge (%s, %s)' % (metric_label, tag), p)),
-                ] if has_mvcs else []) + [
-                    ('fig_methods_%s.png' % ftag,
-                     lambda p: fig_methods(plt, summ, pops, metric_label + ', mean ± 95% CI', p)),
+                ] if has_mvcs else [])
+                figs += [('fig_methods_%s.png' % ftag,
+                          lambda p: fig_methods(plt, summ, pops, metric_label + ', mean ± 95% CI', p))]
+                figs += [] if not is_grid else [
                     ('fig_contrasts_by_frac_%s.png' % ftag,
                      lambda p: fig_by_frac(plt, byfrac, fracs, pops,
                                            [c for c in CONTRASTS if c[0] in (

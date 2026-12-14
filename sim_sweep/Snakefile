@@ -184,6 +184,8 @@ RESULT_CSVS = expand(
 # phi tags match compare_prsxtra.py's output names ('auto', or '%g' of the
 # number — YAML may hand 1e-2 over as a string, hence the float()).
 PRSXTRA_GROUPS    = config.get("prsxtra_groups", ["rg_frac_grid"])
+if isinstance(PRSXTRA_GROUPS, str):   # --config prsxtra_groups=x gives a string,
+    PRSXTRA_GROUPS = [g for g in PRSXTRA_GROUPS.split(",") if g]   # not a list
 PRSXTRA_SCENARIOS = [n for n, s in SCENARIO_META.items()
                      if s.get("group") in PRSXTRA_GROUPS]
 PRSXTRA_PHIS      = ["auto" if str(p) == "auto" else "%g" % float(p)
@@ -256,6 +258,16 @@ def replicate_runtime(wildcards, attempt):        # minutes
     per   = int(config.get("runtime_per_unit_min", 15))
     return int(round((base + per * units) * _a_cost_factor())) * attempt
 
+# The PRSxtra track can override both: a real-LD (chr22) replicate runs for
+# hours, far past the n_trait x n_pop scaling sized for 2000-SNP replicates.
+def prsxtra_runtime(wildcards, attempt):          # minutes
+    v = config.get("prsxtra_runtime_min")
+    return int(v) * attempt if v else replicate_runtime(wildcards, attempt)
+
+def prsxtra_mem(wildcards, attempt):              # MB
+    v = config.get("prsxtra_mem_mb")
+    return int(v) * attempt if v else replicate_mem(wildcards, attempt)
+
 def replicate_mem(wildcards, attempt):            # MB
     units = _units(wildcards.scenario)
     base  = int(config.get("mem_base_mb", 4000))
@@ -278,6 +290,8 @@ def _env_prefix():
         lines.append('export PRSCSX_MT_DIR="%s"' % config["prscsx_mt_dir"])
     if config.get("prscsx_dir"):
         lines.append('export PRSCSX_DIR="%s"' % config["prscsx_dir"])
+    if config.get("ld_panel_dir"):      # real-LD scenarios (`ld_panel`) read it
+        lines.append('export LD_PANEL_DIR="%s"' % config["ld_panel_dir"])
     return "\n".join(lines)
 
 ENV_PREFIX = _env_prefix()
@@ -418,8 +432,8 @@ rule run_prsxtra:
         cross_trait    = PRSXTRA_CROSS_TRAIT,
     threads: 1
     resources:
-        runtime       = replicate_runtime,   # minutes
-        mem_mb        = replicate_mem,        # MB
+        runtime       = prsxtra_runtime,     # minutes
+        mem_mb        = prsxtra_mem,          # MB
         cpus_per_task = 1,
     shell:
         r"""

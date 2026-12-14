@@ -127,6 +127,21 @@ prsxtra_cross_trait: mult           # PRS-CSx-MT coupling(s). "mult,mvcs" adds t
                                     #   --config prsxtra_cross_trait=mult,mvcs
                                     #            prsxtra_results_dir=results_prsxtra_v3
 
+# PRSxtra on real chr22 LD (scenarios_prsxtra_chr22.json; see compare_prsxtra.py,
+# "Real-LD mode"). Run it with its own scenarios file, results dir and limits:
+#   snakemake -s Snakefile --profile profiles/slurm prsxtra --config \
+#     scenarios_file=scenarios_prsxtra_chr22.json prsxtra_groups=prsxtra_chr22 \
+#     prsxtra_results_dir=results_prsxtra_chr22 prsxtra_cross_trait=mult,mvcs \
+#     n_replicates=10 prsxtra_runtime_min=960 prsxtra_mem_mb=6000 \
+#     ld_panel_dir=/path/to/ld_ref
+# prsxtra_runtime_min / prsxtra_mem_mb: per-job limits for the prsxtra track only
+# (x retry attempt); unset = the n_trait x n_pop scaling below.
+# ld_panel_dir: the PRS-CSx 1KG panel (snpinfo_mult_1kg_hm3, ldblk_1kg_{eur,eas});
+# unset = $LD_PANEL_DIR, else <repo>/data/ld_ref.
+# prsxtra_runtime_min: 960
+# prsxtra_mem_mb:      6000
+# ld_panel_dir:        ""
+
 # ── optional path overrides (else derived from the Snakefile location) ───────
 # scenarios_file: "scenarios.json"
 # results_dir:    "results"

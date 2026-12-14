@@ -41,6 +41,24 @@ mult-only run exactly: the extra stacks draw their CV folds from their own seed,
 not the shared stream that sets the split. Leaving mult out shifts that stream,
 so the split, and every row, then differs from a mult-only run of the same seed.
 
+Real-LD mode (scenarios_prsxtra_chr22.json). A scenario with `ld_panel` simulates
+one chromosome with real LD as `real_ld/` does: `gwas_mode: "sumstat"`, h2 =
+h2_genome x n_snp / genome_m, `causal_frac`; same keys and meaning as in
+run_one_replicate.py. With summary-statistic GWAS there is no test cohort, and a
+one-chromosome score is too weak for a real tuning sample, so scoring changes.
+Fits are per chromosome, as PRS-CSx and PRS-CSx-MT run in practice, so the genome
+is taken to be K = genome_m / n_snp copies of this chromosome:
+  - every candidate score's covariances with the others and with y come from the
+    true LD and true effects (standardized genotypes, var(y) = 1), times K;
+  - untuned methods: corr = cov(s, y) / sd(s), exactly;
+  - stacks: a tuning sample of round(tune_frac x n_test) people is drawn from the
+    joint normal law of (all candidate scores, y), the same people for every stack,
+    ridge is fit to it exactly as above, and the fitted weights are scored on the
+    population law, so validation adds no sampling noise.
+K copies of one chromosome repeat its estimation noise, so seed-to-seed spread
+is overstated and CIs come out conservative. The `scoring` column says
+'analytic' (with `genome_k`) for these rows and 'empirical' for the usual ones.
+
 MTAG here is a self-contained re-implementation of the Turley et al. (2018)
 estimator on standardized effects (beta_std = Z / sqrt(N)), with Omega from the
 method of moments over all SNPs and Sigma = diag(1/N) (+ the scenario's oracle
@@ -63,6 +81,7 @@ import csv
 import glob
 import json
 import os
+import shutil
 import sys
 import time
 from collections import defaultdict
@@ -79,7 +98,7 @@ _RESULT_FIELDS = [
     'scenario', 'group', 'seed', 'pop', 'trait', 'n_gwas',
     'rg', 'frac_shared_causal', 'n_pop', 'n_trait', 'h2', 'phi',
     'method', 'n_candidates', 'ridge_lambda', 'corr_pred', 'r2_pred', 'time_s',
-    'prscsx_mt_sha', 'prscsx_sha',
+    'prscsx_mt_sha', 'prscsx_sha', 'scoring', 'genome_k',
 ]
 _RIDGE_FOLDS = 10
 _MTAG_MIN_MEAN_CHI2 = 1.02   # He et al.: weaker traits keep their raw GWAS
@@ -240,10 +259,125 @@ def _score(X, name2col, beta, snps):
     return X[:, cols[keep]] @ beta[keep]
 
 
+# ── real-LD mode: setup and analytic scoring ─────────────────────────────────
+def _real_ld_setup(scenario, pop_labels, n_trait):
+    """Panel, n_snp, region h2, n_causal and K for a scenario with `ld_panel`,
+    computed as run_one_replicate.py does so the data match `real_ld/`."""
+    name = scenario['name']
+    if scenario.get('gwas_mode') != 'sumstat':
+        raise ValueError('scenario %r: ld_panel needs gwas_mode "sumstat" here (a '
+                         'chromosome-wide test cohort is not simulated)' % name)
+    if scenario.get('ld_ref', 'sample') not in ('sample', 'true'):
+        raise ValueError('scenario %r: ld_ref must be "sample" or "true"' % name)
+    if 'n_causal' in scenario and 'causal_frac' in scenario:
+        raise ValueError('scenario %r: give n_causal or causal_frac, not both' % name)
+    lp = scenario['ld_panel']
+    panel = simulate_realistic.load_ld_panel(
+        os.environ.get('LD_PANEL_DIR') or os.path.join(ror._repo_root, 'data', 'ld_ref'),
+        pop_labels, int(lp['chrom']), ridge=float(lp.get('ridge', 0.05)),
+        ref_type=lp.get('ref_type', '1kg'), max_snps=lp.get('max_snps'))
+    n_snp = len(panel['snps'])
+    if 'genome_m' in scenario:
+        k = float(scenario['genome_m']) / n_snp
+        if k < 1:
+            raise ValueError('scenario %r: genome_m < the panel\'s %d SNPs' % (name, n_snp))
+        h2 = [float(scenario['h2_genome']) * n_snp / float(scenario['genome_m'])] * n_trait
+    else:
+        k, h2 = 1.0, scenario.get('h2', [0.5] * n_trait)
+    if 'causal_frac' in scenario:
+        n_causal = max(1, int(round(float(scenario['causal_frac']) * n_snp)))
+    else:
+        n_causal = int(scenario.get('n_causal', max(n_snp // 10, 5)))
+    return panel, n_snp, h2, n_causal, k
+
+
+def _candidate_moments(post, data_dir, tpop, blocks, n_trait):
+    """Population moments, in target ancestry `tpop`, of every candidate score.
+
+    Returns (keys, G, Gy): keys = [(family, (pp, tt))]; G[j, k] = cov(s_j, s_k) and
+    Gy[j, t] = cov(s_j, y_t), for standardized genotypes with true LD `blocks` and
+    var(y) = 1. Posterior files hold per-allele effects, so a score's weight on a
+    standardized target genotype is effect x the TARGET's sqrt(2f(1-f)), whichever
+    ancestry the posterior came from."""
+    het = ror._snp_het(data_dir, tpop)
+    snps_all, cols = None, []
+    for t in range(n_trait):
+        tmap = ror._read_true_effects(os.path.join(
+            data_dir, 'true_effects_%s_trait%d.txt' % (tpop, t)))
+        if snps_all is None:
+            snps_all = list(tmap)            # file order = SNP order of the blocks
+        elif list(tmap) != snps_all:
+            raise ValueError('true-effect files for %s list SNPs differently' % tpop)
+        cols.append([tmap[s] for s in snps_all])
+    B = np.array(cols).T
+    pos = {s: i for i, s in enumerate(snps_all)}
+    keys = [(fam, k) for fam in sorted(post) for k in sorted(post[fam])]
+    W = np.zeros((len(snps_all), len(keys)))
+    for j, (fam, k) in enumerate(keys):
+        for e, s in zip(*post[fam][k]):
+            i = pos.get(s)
+            if i is not None:
+                W[i, j] = e * het[s]
+    G = np.zeros((len(keys), len(keys)))
+    Gy = np.zeros((len(keys), n_trait))
+    sh = 0
+    for blk in blocks:
+        m = blk.shape[0]
+        DW = blk @ W[sh:sh + m]
+        G += W[sh:sh + m].T @ DW
+        Gy += DW.T @ B[sh:sh + m]
+        sh += m
+    if sh != len(snps_all):
+        raise ValueError('true LD for %s covers %d SNPs, effects %d' % (tpop, sh, len(snps_all)))
+    return keys, G, Gy
+
+
+def _draw_tuning(S, c, n, rng):
+    """n rows of (scores, y) ~ N(0, [[S, c], [c', 1]])."""
+    k = len(c)
+    M = np.empty((k + 1, k + 1))
+    M[:k, :k], M[:k, k], M[k, :k], M[k, k] = S, c, c, 1.0
+    w, V = np.linalg.eigh(M)
+    return rng.standard_normal((n, k + 1)) @ (V * np.sqrt(np.clip(w, 0.0, None))).T
+
+
+def _analytic_scores(post, mt_fams, data_dir, pop_labels, n_trait, seed, genome_k, n_tune):
+    """Real-LD mode scoring (see the module docstring). Returns
+    [(tp, tt, method, family, n_candidates, lambda, corr)]."""
+    true_ld = ror._load_true_ld(data_dir, pop_labels)
+    if true_ld is None:
+        raise FileNotFoundError('no true_ld_<POP>.npz in %s' % data_dir)
+    n_pop = len(pop_labels)
+    out = []
+    for tp, tpop in enumerate(pop_labels):
+        keys, G, Gy = _candidate_moments(post, data_dir, tpop, true_ld[tpop], n_trait)
+        col = {k: j for j, k in enumerate(keys)}
+        S = genome_k * G
+        for tt in range(n_trait):
+            c = genome_k * Gy[:, tt]
+            for fam in ['prscsx'] + mt_fams + ['mtag_prscsx']:
+                j = col[(fam, (tp, tt))]
+                out.append((tp, tt, fam, fam, 1, '', float(c[j] / np.sqrt(S[j, j]))))
+            # one tuning sample (the same people) for every stack, and the same folds
+            T = _draw_tuning(S, c, n_tune, np.random.RandomState(ror._derive_seed(seed, 6, tp, tt)))
+            stacks = {'prsxa':   ('prscsx',      [(pp, tt) for pp in range(n_pop)]),
+                      'prsxtra': ('mtag_prscsx', sorted(post['mtag_prscsx']))}
+            for fam in mt_fams:
+                stacks[fam + '_ridge'] = (fam, sorted(post[fam]))
+            for method, (fam, ks) in stacks.items():
+                idx = [col[(fam, k)] for k in ks]
+                predict, lam = ridge_cv(T[:, idx], T[:, -1],
+                                        np.random.RandomState(ror._derive_seed(seed, 7, tp, tt)))
+                a = predict(np.eye(len(idx))) - predict(np.zeros((1, len(idx))))
+                r = float(a @ c[idx] / np.sqrt(a @ S[np.ix_(idx, idx)] @ a))
+                out.append((tp, tt, method, fam, len(idx), lam, r))
+    return out
+
+
 # ── one replicate ────────────────────────────────────────────────────────────
 def run_replicate(scenario, seed, n_snp, n_iter, n_burnin, base_out_dir,
                   phi=None, n_ref=500, n_test=5000, ld_hetero=0.15, tune_frac=0.5,
-                  cross_trait=('mult',)):
+                  cross_trait=('mult',), keep_data=False):
     _check_cross_trait(cross_trait)
     mt_fams = [_mt_family(m) for m in cross_trait]
     name      = scenario['name']
@@ -267,13 +401,24 @@ def run_replicate(scenario, seed, n_snp, n_iter, n_burnin, base_out_dir,
     fit_dir  = os.path.join(rep_dir, 'phi_' + phi_tag)
     os.makedirs(data_dir, exist_ok=True)
 
+    real_ld, sim_extra, genome_k, h2_row = 'ld_panel' in scenario, {}, 1.0, h2
+    if real_ld:
+        panel, n_snp, h2, n_causal, genome_k = _real_ld_setup(scenario, pop_labels, n_trait)
+        sim_extra = dict(ld_panel=panel, gwas_mode='sumstat',
+                         true_ld_ref=(scenario.get('ld_ref', 'sample') == 'true'))
+        h2_row = ([float(scenario['h2_genome'])] * n_trait if 'genome_m' in scenario else h2)
+        print('real-LD mode: chr%s, %d SNPs, %d causal, region h2 %.3g, K = %.1f, '
+              'tuning n = %d' % (panel['chrom'], n_snp, n_causal, h2[0], genome_k,
+                                 int(round(tune_frac * n_test))))
+
     simulate_realistic.simulate_realistic(
         n_snp=n_snp, n_causal=n_causal, n_pop=n_pop, n_trait=n_trait,
         n_gwas=n_gwas_list, block_size=ror._BLOCK_SIZE, ld_decay=0.5,
         rg=rg, frac_shared_causal=frac, rho_pop=rho_pop, h2=h2,
         rho_pheno=rho_pheno, n_overlap=n_overlap,
         n_ref=n_ref, n_test=n_test, ld_hetero=ld_hetero,
-        pop=pop_labels, out_dir=data_dir, chrom=1, seed=ror._derive_seed(seed, 0))
+        pop=pop_labels, out_dir=data_dir, chrom=1, seed=ror._derive_seed(seed, 0),
+        **sim_extra)
 
     n_gwas_dict = {(pp, tt): n_gwas_list[pp][tt]
                    for pp in range(n_pop) for tt in range(n_trait)}
@@ -328,6 +473,30 @@ def run_replicate(scenario, seed, n_snp, n_iter, n_burnin, base_out_dir,
                 post[fam][(pp, tt)] = _posterior(
                     os.path.join(fit_dir, fam), 'prs_mt', pop, tt, True)
 
+    def _row(tp, tt, method, fam, n_cand, lam, r):
+        return {
+            'scenario': name, 'group': group, 'seed': seed,
+            'pop': pop_labels[tp], 'trait': tt, 'n_gwas': n_gwas_list[tp][tt],
+            'rg': rg, 'frac_shared_causal': frac,
+            'n_pop': n_pop, 'n_trait': n_trait,
+            'h2': h2_row[tt] if tt < len(h2_row) else h2_row[-1], 'phi': phi_tag,
+            'method': method, 'n_candidates': n_cand,
+            'ridge_lambda': lam, 'corr_pred': r, 'r2_pred': r * r,
+            'time_s': round(times[fam], 1),
+            'prscsx_mt_sha': ror.PRSCSX_MT_SHA,
+            'prscsx_sha': ror.PRSCSX_SHA,
+            'scoring': 'analytic' if real_ld else 'empirical',
+            'genome_k': ('%.4g' % genome_k) if real_ld else '',
+        }
+
+    if real_ld:
+        rows = [_row(*x) for x in _analytic_scores(
+            post, mt_fams, data_dir, pop_labels, n_trait, seed, genome_k,
+            int(round(tune_frac * n_test)))]
+        if not keep_data:       # true LD and reference blocks: ~100s of MB per replicate
+            shutil.rmtree(data_dir, ignore_errors=True)
+        return rows
+
     # ── evaluate in each target ancestry: tuning / validation split ──────────
     test = ror._load_test_data(data_dir, pop_labels)
     rng = np.random.RandomState(ror._derive_seed(seed, 4))
@@ -368,18 +537,7 @@ def run_replicate(scenario, seed, n_snp, n_iter, n_burnin, base_out_dir,
             for method, (s, n_cand, lam) in res.items():
                 r = ror._pearson(s[val], y[val])
                 fam = method if method in times else stacks[method][0]
-                rows.append({
-                    'scenario': name, 'group': group, 'seed': seed,
-                    'pop': tpop, 'trait': tt, 'n_gwas': n_gwas_list[tp][tt],
-                    'rg': rg, 'frac_shared_causal': frac,
-                    'n_pop': n_pop, 'n_trait': n_trait,
-                    'h2': h2[tt] if tt < len(h2) else h2[-1], 'phi': phi_tag,
-                    'method': method, 'n_candidates': n_cand,
-                    'ridge_lambda': lam, 'corr_pred': r, 'r2_pred': r * r,
-                    'time_s': round(times[fam], 1),
-                    'prscsx_mt_sha': ror.PRSCSX_MT_SHA,
-                    'prscsx_sha': ror.PRSCSX_SHA,
-                })
+                rows.append(_row(tp, tt, method, fam, n_cand, lam, r))
 
     n_fallback = sum(not u for u in mtag_used.values())
     if n_fallback:
@@ -454,6 +612,8 @@ def _parse_args():
     p.add_argument('--cross_trait', default='mult',
                    help="PRS-CSx-MT coupling(s), comma-separated: 'mult' (default, as in "
                         "v2), or e.g. 'mult,mvcs' to add the prscsx_mt_mvcs(_ridge) arm.")
+    p.add_argument('--keep_data', action='store_true',
+                   help='Real-LD mode: keep the replicate\'s data/ (deleted by default).')
     return p.parse_args()
 
 
@@ -479,7 +639,7 @@ def main():
         scenario_map[args.scenario_name], args.seed, args.n_snp, args.n_iter,
         args.n_burnin, args.out_dir, phi=phi, n_ref=args.n_ref,
         n_test=args.n_test, ld_hetero=args.ld_hetero, tune_frac=args.tune_frac,
-        cross_trait=cross_trait)
+        cross_trait=cross_trait, keep_data=args.keep_data)
 
     phi_tag = 'auto' if phi is None else '%g' % phi
     csv_path = os.path.join(args.out_dir, args.scenario_name, 'seed_%d' % args.seed,
