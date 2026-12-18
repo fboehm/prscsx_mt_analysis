@@ -1,0 +1,125 @@
+Read 12240 paired deltas from results_v4/deltas_pred.csv
+
+=== auto-phi, held-out-selected `a`  (the defensible headline) ===  (delta = MT - PRS-CSx on held-out corr_pred)
+  rows=6120   a_tuned=TRUE on 6120 (100%)
+  unit=seed        n=30    mean=+0.00266  sem=0.00010  95%CI=[+0.00247, +0.00286]  t=+26.47  p=7.32e-22
+  unit=scen x seed n=1470  mean=+0.00268  sem=0.00011  95%CI=[+0.00246, +0.00289]  t=+24.66  p=1.25e-112
+  unit=row (NOT)   n=6120  mean=+0.00266  sem=0.00007  95%CI=[+0.00252, +0.00280]  t=+37.68  p=1.38e-279
+  sign test over 98 (scenario x pop) means: 77 favor MT, 21 favor PRS-CSx, p=1.09e-08
+
+=== fixed-phi a=1  (both methods at library defaults) ===  (delta = MT - PRS-CSx on held-out corr_pred)
+  rows=6120   a_tuned=TRUE on 0 (0%)
+  unit=seed        n=30    mean=+0.00554  sem=0.00011  95%CI=[+0.00532, +0.00576]  t=+49.50  p=1.44e-29
+  unit=scen x seed n=1470  mean=+0.00557  sem=0.00008  95%CI=[+0.00541, +0.00573]  t=+69.08  p=0
+  unit=row (NOT)   n=6120  mean=+0.00554  sem=0.00006  95%CI=[+0.00542, +0.00565]  t=+94.23  p=0
+  sign test over 98 (scenario x pop) means: 93 favor MT, 5 favor PRS-CSx, p=4.52e-22
+
+--- mean delta by population, auto-phi ---
+  pop                            mean  sem(seed)  n_rows      p
+  AFR                        +0.00254    0.00043      60 1.85e-06
+  EUR                        +0.00257    0.00010    3060 2.74e-21
+  EAS                        +0.00276    0.00015    3000 8.35e-18
+
+--- mean delta by population, fixed-phi ---
+  pop                            mean  sem(seed)  n_rows      p
+  EUR                        +0.00426    0.00012    3060 1.68e-25
+  AFR                        +0.00491    0.00024      60 7.51e-19
+  EAS                        +0.00686    0.00016    3000 1.71e-27
+
+==== auto-phi ====
+
+--- slope of delta on rg, group=rg_frac_grid ---
+  (negative = MT helps LESS as traits grow more correlated)
+  pop    frac   slope/unit        sem          p d(rg 0->0.8)
+  EAS    0.00            0   rg inert by construction (bit-identical replicates)
+  EAS    0.25     -0.00001    0.00068      0.994     -0.00000
+  EAS    0.50     +0.00060    0.00071      0.406     +0.00048
+  EAS    0.75     +0.00113    0.00051      0.035     +0.00091
+  EAS    1.00     -0.00138    0.00060     0.0293     -0.00111
+  EUR    0.00            0   rg inert by construction (bit-identical replicates)
+  EUR    0.25     -0.00031    0.00026      0.237     -0.00025
+  EUR    0.50     -0.00085    0.00029    0.00634     -0.00068
+  EUR    0.75     -0.00136    0.00030   7.72e-05     -0.00109
+  EUR    1.00     -0.00210    0.00038   5.45e-06     -0.00168
+  EAS     all     +0.00009    0.00031      0.787     +0.00007   <- pooled, frac>0, n=30 seeds
+  EUR     all     -0.00115    0.00016    6.5e-08     -0.00092   <- pooled, frac>0, n=30 seeds
+
+--- slope of delta on rg, group=rg_sweep ---
+  (negative = MT helps LESS as traits grow more correlated)
+  pop    frac   slope/unit        sem          p d(rg 0->0.8)
+  EAS    1.00     -0.00122    0.00063     0.0638     -0.00098
+  EUR    1.00     -0.00136    0.00046    0.00636     -0.00108
+  EAS     all     -0.00122    0.00063     0.0638     -0.00098   <- pooled, frac>0, n=30 seeds
+  EUR     all     -0.00136    0.00046    0.00636     -0.00108   <- pooled, frac>0, n=30 seeds
+
+--- slope of delta on rg, group=symmetric ---
+  (negative = MT helps LESS as traits grow more correlated)
+  pop    frac   slope/unit        sem          p d(rg 0->0.8)
+  EAS    1.00     -0.00164    0.00047    0.00169     -0.00131
+  EUR    1.00     -0.00199    0.00036   4.86e-06     -0.00159
+  EAS     all     -0.00164    0.00047    0.00169     -0.00131   <- pooled, frac>0, n=30 seeds
+  EUR     all     -0.00199    0.00036   4.86e-06     -0.00159   <- pooled, frac>0, n=30 seeds
+
+==== fixed-phi ====
+
+--- slope of delta on rg, group=rg_frac_grid ---
+  (negative = MT helps LESS as traits grow more correlated)
+  pop    frac   slope/unit        sem          p d(rg 0->0.8)
+  EAS    0.00            0   rg inert by construction (bit-identical replicates)
+  EAS    0.25     -0.00029    0.00024      0.243     -0.00023
+  EAS    0.50     +0.00003    0.00028      0.923     +0.00002
+  EAS    0.75     +0.00003    0.00030       0.91     +0.00003
+  EAS    1.00     -0.00077    0.00043     0.0806     -0.00062
+  EUR    0.00            0   rg inert by construction (bit-identical replicates)
+  EUR    0.25     -0.00008    0.00011       0.45     -0.00007
+  EUR    0.50     -0.00087    0.00018   2.79e-05     -0.00070
+  EUR    0.75     -0.00100    0.00022   8.01e-05     -0.00080
+  EUR    1.00     -0.00174    0.00022   1.11e-08     -0.00139
+  EAS     all     -0.00025    0.00016       0.13     -0.00020   <- pooled, frac>0, n=30 seeds
+  EUR     all     -0.00093    0.00011   2.17e-09     -0.00074   <- pooled, frac>0, n=30 seeds
+
+--- slope of delta on rg, group=rg_sweep ---
+  (negative = MT helps LESS as traits grow more correlated)
+  pop    frac   slope/unit        sem          p d(rg 0->0.8)
+  EAS    1.00     -0.00092    0.00041     0.0328     -0.00074
+  EUR    1.00     -0.00126    0.00034    0.00084     -0.00101
+  EAS     all     -0.00092    0.00041     0.0328     -0.00074   <- pooled, frac>0, n=30 seeds
+  EUR     all     -0.00126    0.00034    0.00084     -0.00101   <- pooled, frac>0, n=30 seeds
+
+--- slope of delta on rg, group=symmetric ---
+  (negative = MT helps LESS as traits grow more correlated)
+  pop    frac   slope/unit        sem          p d(rg 0->0.8)
+  EAS    1.00     -0.00127    0.00021   1.83e-06     -0.00102
+  EUR    1.00     -0.00109    0.00018   9.48e-07     -0.00087
+  EAS     all     -0.00127    0.00021   1.83e-06     -0.00102   <- pooled, frac>0, n=30 seeds
+  EUR     all     -0.00109    0.00018   9.48e-07     -0.00087   <- pooled, frac>0, n=30 seeds
+
+--- mean delta by scenario group, auto-phi ---
+  group                          mean  sem(seed)  n_rows      p
+  rg_frac_grid               +0.00075    0.00016    3000 5.82e-05
+  overlap                    +0.00201    0.00020     360 3.48e-11
+  symmetric                  +0.00225    0.00017     360 4.78e-14
+  ntrait_sweep               +0.00392    0.00020     600 1.81e-18
+  npop_sweep                 +0.00411    0.00019     360 1.49e-19
+  rg_sweep                   +0.00517    0.00022     600 1.4e-20
+  power_asym                 +0.00562    0.00018     480 1.3e-23
+  h2_sweep                   +0.00802    0.00024     360 1.69e-24
+
+--- mean delta by scenario, auto-phi (5 best / 5 worst) ---
+  scenario                       mean  sem(seed)  n_rows      p
+  rgfrac_rg0.0_f0.00         -0.00489    0.00039     120 3.76e-13
+  rgfrac_rg0.2_f0.00         -0.00489    0.00039     120 3.76e-13
+  rgfrac_rg0.4_f0.00         -0.00489    0.00039     120 3.76e-13
+  rgfrac_rg0.6_f0.00         -0.00489    0.00039     120 3.76e-13
+  rgfrac_rg0.8_f0.00         -0.00489    0.00039     120 3.76e-13
+  ... 39 omitted ...      
+  rgfrac_rg0.0_f1.00         +0.00668    0.00036     120 1.62e-17
+  npop_p1                    +0.00686    0.00040      60 8.66e-17
+  h2_0.3                     +0.00809    0.00036     120 7.29e-20
+  h2_0.1                     +0.01091    0.00055     120 1.9e-18
+  power_10to1                +0.01092    0.00043     120 2.14e-21
+
+--- selected shape `a` (auto-phi arm) ---
+  PRS-CSx     1.0:0%  0.25:1%  0.05:11%  0.01:44%  0.005:45%
+  PRS-CSx-MT  1.0:0%  0.25:1%  0.05:7%  0.01:42%  0.005:50%
+  same `a` chosen in both arms: 2653/6120 (43%)
