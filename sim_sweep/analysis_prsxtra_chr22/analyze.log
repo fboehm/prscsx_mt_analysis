@@ -1,0 +1,17 @@
+- Scenarios in group `prsxtra_chr22`: 12; seeds 1..10; phi values found: auto
+- Replicates present: **120 / 120**
+
+Headline (pooled over grid): PRS-CSx-MT + ridge − PRSxtra
+  phi=auto  EUR   Δ=-0.0020  [-0.0045, +0.0006]  p=0.121  win=20%
+  phi=auto  EAS   Δ=-0.0011  [-0.0031, +0.0009]  p=0.238  win=40%
+
+Headline (pooled over grid): PRS-CSx-MT, mvcs + ridge − PRSxtra
+  phi=auto  EUR   Δ=+0.0039  [+0.0013, +0.0066]  p=0.00872  win=90%
+  phi=auto  EAS   Δ=-0.0005  [-0.0027, +0.0017]  p=0.646  win=40%
+
+Headline (pooled over grid): mvcs + ridge − mult + ridge
+  phi=auto  EUR   Δ=+0.0059  [+0.0042, +0.0075]  p=<1e-4  win=100%
+  phi=auto  EAS   Δ=+0.0007  [-0.0016, +0.0029]  p=0.518  win=60%
+
+Wrote report.md, CSV tables -> /mmfs1/scratch/jacks.local/frederick.boehm/prscsx-mt-project/prscsx_mt_analysis/sim_sweep/analysis_prsxtra_chr22
+(matplotlib not available: figures skipped)
