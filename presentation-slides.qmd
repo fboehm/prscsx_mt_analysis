@@ -107,6 +107,10 @@ theme_talk <- function(base = 17) {
 # Cap slide and S4: sim_sweep/mvcs_diagnosis/genome_scale/{README.md,summary.txt}.
 # Real-LD and borrowing slides: sim_sweep/mvcs_diagnosis/real_ld/summary.txt.
 # S6: analysis_plan_PRSxtra_MT.md.
+# PRSxtra slide, S7, take-home 3, borrowing-slide caveat, limitations:
+#   sim_sweep/analysis_prsxtra_chr22/README.md (results commit 5cbfd15). Slide values are
+#   (mvcs_ridge - prsxtra) / sqrt(h2_genome) from all_results_prsxtra_chr22.csv, traits
+#   averaged within seed, mean and SE over seeds 1-10; CIs use qt(0.975, 9).
 ```
 
 # Motivation and method
@@ -326,7 +330,7 @@ ggplot(d1, aes(pct, anc, fill = eur)) +
 - Current practice chains them: **MTAG** within each ancestry → **PRS-CSx** → **ridge** stacking. This is "PRSxtra" (He et al. 2026, *Nat Genet*).
 
 ::: {.takeaway}
-Can **one joint model**, borrowing across ancestries *and* traits, beat PRS-CSx? (The head-to-head with PRSxtra is under way in All of Us.)
+Can **one joint model**, borrowing across ancestries *and* traits, beat PRS-CSx, and then PRSxtra?
 :::
 :::
 
@@ -349,7 +353,7 @@ ggplot(d, aes(cases, anc)) +
 :::
 
 ::: {.notes}
-1:00. Non-EUR GWAS are small: in lung cancer, the AMR GWAS has about one-twentieth the cases of the European one. There are two places to borrow from: the same trait in other ancestries, which PRS-CSx does, and related traits in the same ancestry. The current best practice, PRSxtra, chains them: MTAG within ancestry, then PRS-CSx, then ridge stacking. We ask whether one model can do both kinds of borrowing at once.
+1:00. Non-EUR GWAS are small: in lung cancer, the AMR GWAS has about one-twentieth the cases of the European one. There are two places to borrow from: the same trait in other ancestries, which PRS-CSx does, and related traits in the same ancestry. The current best practice, PRSxtra, chains them: MTAG within ancestry, then PRS-CSx, then ridge stacking. We ask whether one model can do both kinds of borrowing at once, and whether it can beat PRSxtra.
 :::
 
 ## Background: PRS-CSx
@@ -434,13 +438,15 @@ With $\mathbf R_k = \mathbf I$ the traits are independent, and the model is PRS-
 
 - $h^2$ 0.1 or 0.5; 1% or 10% of SNPs causal;
 - GWAS N: EUR 20k / EAS 3k, and biobank EUR 300k / EAS 50k;
-- $r_g$ = 0.8, with $r_g$ = 0 controls.
+- $r_g$ = 0.8, with $r_g$ = 0 controls;
+- vs PRSxtra: all, half or none of the causal SNPs shared.
 :::
 
 ::: {.column width="45%"}
 **Fair comparison**
 
-- both methods see the same GWAS, LD reference and test cohorts;
+- all methods see the same GWAS, LD reference and test cohorts;
+- ridge stacks are fit on the same tuning people;
 - the unit is the **seed**: paired differences, seed-clustered 95% CI.
 
 **Genome scale**
@@ -597,10 +603,55 @@ ggplot(d, aes(arm, gain, fill = rg)) +
 
 - With nothing to borrow ($r_g$ = 0), mvcs − PRS-CSx is −0.007 to +0.012 at low per-SNP signal.
 - **Borrowing**, the $r_g$ 0.8 gain minus the $r_g$ 0 gain, is **+0.03 to +0.10 in 7 of 8 arms**.
-- <span class="caveat">Caveat: the controls share *all* causal SNPs (f = 1). Shared ψ still buys +0.02 to +0.03 at high signal, from location sharing rather than effect direction.</span>
+- <span class="caveat">Caveat: these controls share *all* causal SNPs (f = 1), and there shared ψ buys +0.02 to +0.03 at high signal. With *no* shared causal SNPs it costs instead (next slide).</span>
 
 ::: {.notes}
-1:00. The worry is that mvcs wins for some reason other than borrowing across traits. The control is to set the true genetic correlation to zero, so there is nothing to borrow. There, mvcs minus PRS-CSx is close to zero at low per-SNP signal. The borrowing gain, rg 0.8 minus rg 0, is 0.03 to 0.10 in seven of eight arms. Caveat: the controls share all causal SNPs, so some gain at high signal comes from sharing locations rather than effect direction. The shared-versus-private experiment, on the limitations slide, will separate the two.
+0:45. The worry is that mvcs wins for some reason other than borrowing across traits. The control is to set the true genetic correlation to zero, so there is nothing to borrow. There, mvcs minus PRS-CSx is close to zero at low per-SNP signal. The borrowing gain, rg 0.8 minus rg 0, is 0.03 to 0.10 in seven of eight arms. Caveat: these controls share all causal SNPs, so some gain at high signal comes from sharing locations. When the traits share no causal SNPs, the sign flips; that is on the next slide.
+:::
+
+## Against PRSxtra: a win in EUR, a tie in EAS
+
+```{r prsxtra, fig.width=12, fig.height=3.45}
+# mvcs + ridge − PRSxtra, share of ceiling sqrt(h2_genome); mean and SE over 10 seeds
+# (see the provenance chunk).
+arm <- c("h² 0.5, 1%", "h² 0.1, 10%")
+shr <- c("rg 0.8, all causal SNPs shared", "rg 0.8, half shared", "rg 0, none shared")
+d <- data.frame(
+  panel = rep(c("EUR 300k", "EAS 50k", "EUR 20k", "EAS 3k"), each = 6),
+  arm   = rep(rep(arm, each = 3), 4),
+  share = rep(shr, 8),
+  gain  = c( 0.0127,  0.0077, -0.0073,   0.0199,  0.0075,  0.0116,
+             0.0062, -0.0040, -0.0245,   0.0036,  0.0100,  0.0069,
+             0.0152,  0.0194,  0.0022,  -0.0009,  0.0069, -0.0078,
+             0.0049,  0.0117, -0.0122,   0.0012, -0.0007,  0.0018),
+  se    = c( 0.0017,  0.0016,  0.0010,   0.0028,  0.0038,  0.0056,
+             0.0031,  0.0024,  0.0011,   0.0059,  0.0051,  0.0062,
+             0.0052,  0.0076,  0.0084,   0.0061,  0.0086,  0.0051,
+             0.0059,  0.0064,  0.0049,   0.0099,  0.0073,  0.0073)
+)
+d$panel <- factor(d$panel, levels = c("EUR 300k", "EAS 50k", "EUR 20k", "EAS 3k"))
+d$arm   <- factor(d$arm, levels = arm)
+d$share <- factor(d$share, levels = shr)
+tq <- qt(0.975, 9)
+ggplot(d, aes(arm, gain, fill = share)) +
+  geom_hline(yintercept = 0, colour = "#999999") +
+  geom_col(position = position_dodge(width = 0.8), width = 0.75, colour = "white", linewidth = 0.5) +
+  geom_errorbar(aes(ymin = gain - tq * se, ymax = gain + tq * se),
+                position = position_dodge(width = 0.8), width = 0.15, colour = "#444444") +
+  facet_wrap(~panel, nrow = 1) +
+  scale_fill_manual(values = setNames(c("#1757ac", "#6aabf1", col_base), shr)) +
+  labs(x = NULL, y = "mvcs + ridge − PRSxtra\n(share of ceiling)") +
+  theme_talk(15)
+```
+
+- Both stacks: ridge over the same four scores (2 ancestries × 2 traits), fit on the same 2,500 tuning people.
+- **EUR:** mvcs + ridge wins at $r_g$ 0.8: **+0.011** of the ceiling [+0.007, +0.015], all 10 seeds. **EAS:** a tie, +0.004 [−0.002, +0.010].
+- With **no** shared causal SNPs, mvcs pays: −0.025 in EAS 50k (h² 0.5, 1%).
+
+<span class="legend-key">Real chr22 LD, summary-statistic GWAS, cap kept, auto φ, 10 seeds; scored at genome scale. Bars: 95% CI over seeds. At unrealistically strong per-SNP signal, mvcs + ridge lost to PRSxtra everywhere.</span>
+
+::: {.notes}
+1:00. PRSxtra is the current best practice: MTAG, then PRS-CSx, then a ridge regression that weights the per-ancestry, per-trait scores. To compare fairly, mvcs gets the same final ridge step, on the same tuning people. In Europeans, mvcs plus ridge beats PRSxtra wherever the traits are correlated: about one percent of the ceiling, in every seed. In East Asians it is a tie; at 50k, PRSxtra's MTAG step seems to borrow the same cross-trait signal. The gray bars are controls where the traits share no causal SNPs. There mvcs pays, most in EAS at 50k, because the shared local scale imposes one set of causal SNPs on two traits that don't share one. One honest caveat: in an earlier grid with unrealistically strong per-SNP signal, mvcs plus ridge lost to PRSxtra everywhere.
 :::
 
 # Wrap-up
@@ -611,7 +662,8 @@ ggplot(d, aes(arm, gain, fill = rg)) +
 ::: {.column width="50%"}
 **Simulation**
 
-- **Running next:** shared vs private causal SNPs ($f \in \{0, 0.5, 1\}$), to separate location sharing from effect borrowing. Results pending.
+- **Shared ψ costs** when traits share no causal SNPs: up to −0.056 of the ceiling against PRS-CSx (untuned). Next: arms that separate location sharing from effect borrowing.
+- In EAS, mvcs + ridge only ties PRSxtra.
 - The tuned `a` often sits at the grid edge (~90% of cells pick the two smallest values).
 - The `kron` coupling is still unfixed. (The `mvcs` fix is merged into the released code.)
 :::
@@ -634,9 +686,10 @@ ggplot(d, aes(arm, gain, fill = rg)) +
 ## Take-home messages
 
 1. One model can borrow across ancestries *and* traits: `mvcs` shares a local scale across both and learns a signed trait correlation per ancestry.
-2. The signed coupling (`mvcs`), after the sampler fixes, gains up to **~+0.12 of the accuracy ceiling** at biobank N with real LD, mostly through real cross-trait borrowing.
-3. Keep PRS-CS's ψ cap: it prevents over-fitting when p ≫ n.
-4. Next: the All of Us validation, against PRSxtra.
+2. The signed coupling (`mvcs`), after the sampler fixes, gains up to **~+0.12 of the accuracy ceiling** over PRS-CSx at biobank N with real LD, mostly through real cross-trait borrowing.
+3. With ridge stacking, `mvcs` **beats PRSxtra in EUR** (+0.011 of the ceiling when the traits correlate) and **ties it in EAS**. It costs accuracy when the traits share no causal SNPs.
+4. Keep PRS-CS's ψ cap: it prevents over-fitting when p ≫ n.
+5. Next: the All of Us validation, against PRSxtra on real trait pairs.
 
 ::: {.notes}
 0:30.
@@ -773,3 +826,24 @@ digraph aou {
 ```
 
 Departures from He et al.: covariates enter the ridge unpenalized, the split is stratified within ancestry and case status, and the evaluation adjusts for PC1–10.
+
+## S7. `mvcs` + ridge − PRSxtra, by scenario {visibility="uncounted"}
+
+Share of the accuracy ceiling, mean over 10 seeds; \* = 95% CI excludes 0.
+
+| GWAS N | h², causal | sharing | EUR | EAS |
+|---|---|---|---|---|
+| EUR 300k / EAS 50k | 0.5, 1% | $r_g$ 0.8, all shared | +0.013\* | +0.006 |
+| | | $r_g$ 0.8, half shared | +0.008\* | −0.004 |
+| | | $r_g$ 0, none shared | −0.007\* | −0.025\* |
+| | 0.1, 10% | $r_g$ 0.8, all shared | +0.020\* | +0.004 |
+| | | $r_g$ 0.8, half shared | +0.007 | +0.010 |
+| | | $r_g$ 0, none shared | +0.012 | +0.007 |
+| EUR 20k / EAS 3k | 0.5, 1% | $r_g$ 0.8, all shared | +0.015\* | +0.005 |
+| | | $r_g$ 0.8, half shared | +0.019\* | +0.012 |
+| | | $r_g$ 0, none shared | +0.002 | −0.012\* |
+| | 0.1, 10% | $r_g$ 0.8, all shared | −0.001 | +0.001 |
+| | | $r_g$ 0.8, half shared | +0.007 | −0.001 |
+| | | $r_g$ 0, none shared | −0.008 | +0.002 |
+
+Pooled over all 12 scenarios: EUR +0.007 [+0.003, +0.011], EAS +0.000 [−0.003, +0.004].

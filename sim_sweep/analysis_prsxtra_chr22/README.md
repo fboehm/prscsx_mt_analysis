@@ -50,6 +50,14 @@ EAS.** This reverses v3. Metric: corr(PRS, y).
 The pooled mean averages cells whose accuracy differs more than 10-fold, and a third of them are
 null controls, so it depends on the design. The per-cell table below is the better guide.
 
+In share-of-ceiling units (as in the slides), `mvcs` + ridge − PRSxtra pooled per seed is:
+
+| pooled, share of ceiling | EUR | EAS |
+|---|---|---|
+| all 12 scenarios | +0.007 [+0.003, +0.011], 10/10 seeds | +0.000 [−0.003, +0.004], 4/10 |
+| the 8 rg 0.8 scenarios | +0.011 [+0.007, +0.015], 10/10 | +0.004 [−0.002, +0.010], 7/10 |
+| the 4 rg 0 / f 0 controls | −0.000 [−0.007, +0.007], 4/10 | −0.007 [−0.012, −0.002], 2/10 |
+
 **2. By scenario.** Units: share of the accuracy ceiling √h2_genome (as in `real_ld/`).
 Mean over 10 seeds; \* = paired 95% CI excludes 0 (uncorrected).
 
