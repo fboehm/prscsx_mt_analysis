@@ -111,6 +111,9 @@ theme_talk <- function(base = 17) {
 #   sim_sweep/analysis_prsxtra_chr22/README.md (results commit 5cbfd15). Slide values are
 #   (mvcs_ridge - prsxtra) / sqrt(h2_genome) from all_results_prsxtra_chr22.csv, traits
 #   averaged within seed, mean and SE over seeds 1-10; CIs use qt(0.975, 9).
+# Borrowing-slide caveat and the limitations' sharing bullets:
+#   sim_sweep/mvcs_diagnosis/shared_causal/{README.md,summary.txt} (auto phi; location =
+#   gain(f1, rg0) - gain(f0); effects = gain(f1, rg0.8) - gain(f1, rg0); f0.5 rg0.8 column).
 ```
 
 # Motivation and method
@@ -603,10 +606,10 @@ ggplot(d, aes(arm, gain, fill = rg)) +
 
 - With nothing to borrow ($r_g$ = 0), mvcs − PRS-CSx is −0.007 to +0.012 at low per-SNP signal.
 - **Borrowing**, the $r_g$ 0.8 gain minus the $r_g$ 0 gain, is **+0.03 to +0.10 in 7 of 8 arms**.
-- <span class="caveat">Caveat: these controls share *all* causal SNPs (f = 1), and there shared ψ buys +0.02 to +0.03 at high signal. With *no* shared causal SNPs it costs instead (next slide).</span>
+- <span class="caveat">Caveat: these controls share *all* causal SNPs. Against traits that share none, shared locations alone are worth +0.03 to +0.07 at 1% causal and about 0 at 10%. With none shared, mvcs pays (next slide).</span>
 
 ::: {.notes}
-0:45. The worry is that mvcs wins for some reason other than borrowing across traits. The control is to set the true genetic correlation to zero, so there is nothing to borrow. There, mvcs minus PRS-CSx is close to zero at low per-SNP signal. The borrowing gain, rg 0.8 minus rg 0, is 0.03 to 0.10 in seven of eight arms. Caveat: these controls share all causal SNPs, so some gain at high signal comes from sharing locations. When the traits share no causal SNPs, the sign flips; that is on the next slide.
+0:45. The worry is that mvcs wins for some reason other than borrowing across traits. The control is to set the true genetic correlation to zero, so there is nothing to borrow. There, mvcs minus PRS-CSx is close to zero at low per-SNP signal. The borrowing gain, rg 0.8 minus rg 0, is 0.03 to 0.10 in seven of eight arms. Caveat: these controls share all causal SNPs. A follow-up varied that. Compared with traits that share no causal SNPs, sharing locations alone is worth 0.03 to 0.07 of the ceiling when 1% of SNPs are causal, and about nothing at 10%. Effect borrowing is the larger part in six of eight arms. When the traits share no causal SNPs, mvcs pays; that is on the next slide.
 :::
 
 ## Against PRSxtra: a win in EUR, a tie in EAS
@@ -662,7 +665,8 @@ ggplot(d, aes(arm, gain, fill = share)) +
 ::: {.column width="50%"}
 **Simulation**
 
-- **Shared ψ costs** when traits share no causal SNPs: up to −0.056 of the ceiling against PRS-CSx (untuned). Next: arms that separate location sharing from effect borrowing.
+- **Half the causal SNPs shared:** gains over PRS-CSx shrink to −0.017 to +0.030, and one R per ancestry learns only the average correlation. Next: let R differ between shared and private SNPs.
+- **None shared:** mvcs pays, up to −0.056 against PRS-CSx, mostly through learning φ.
 - In EAS, mvcs + ridge only ties PRSxtra.
 - The tuned `a` often sits at the grid edge (~90% of cells pick the two smallest values).
 - The `kron` coupling is still unfixed. (The `mvcs` fix is merged into the released code.)
