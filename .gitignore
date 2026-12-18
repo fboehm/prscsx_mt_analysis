@@ -25,6 +25,10 @@ sim_sweep/results_v2/
 sim_sweep/results_v*/**
 !sim_sweep/results_v*/all_results.csv
 !sim_sweep/results_v*/deltas*.csv
+# h2 = 0.1 sweep: per-replicate tree (collected in summary_h0.1/; LAUNCH.txt and job_list.txt stay tracked)
+sim_sweep/results_h0.1/*/
+# Superseded result trees kept on the cluster for reference
+sim_sweep/results.*/
 
 # Real-data inputs / tools / outputs (large, regenerable)
 data/
